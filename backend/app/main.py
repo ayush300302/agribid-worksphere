@@ -2,7 +2,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.api.routes.teams import router as teams_router
-
+from app.api.routes import projects
 from app.api.routes.auth import router as auth_router
 from app.api.routes.users import router as users_router
 
@@ -54,3 +54,7 @@ def health_check():
         "status": "healthy",
         "service": "worksphere-backend",
     }
+app.include_router(
+    projects.router,
+    prefix="/api/v1",
+)

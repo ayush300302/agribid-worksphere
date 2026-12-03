@@ -59,3 +59,16 @@ class User(Base):
         "Role",
         back_populates="users",
     )
+
+    # Projects managed by this user
+    managed_projects = relationship(
+        "Project",
+        foreign_keys="Project.project_manager_id",
+        back_populates="manager",
+    )
+
+    # Projects where this user is a member
+    project_memberships = relationship(
+        "ProjectMember",
+        back_populates="user",
+    )

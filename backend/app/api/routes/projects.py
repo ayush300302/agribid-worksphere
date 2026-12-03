@@ -1,0 +1,176 @@
+
+from fastapi import APIRouter, Depends, status
+from sqlalchemy.orm import Session
+
+from app.api.dependencies import require_roles
+from app.db.session import get_db
+from app.models.user import User
+
+from app.schemas.project import (
+    ProjectCreate,
+    ProjectUpdate,
+    ProjectResponse,
+    ProjectMemberCreate,
+    ProjectMemberResponse,
+    ProjectMemberRemovalResponse,
+)
+
+from app.services.project import (
+    create_project,
+    get_all_projects,
+    get_project_by_id,
+    update_project,
+    archive_project,
+    restore_project,
+    add_project_member,
+    get_project_members,
+    remove_project_member,
+)
+
+
+router = APIRouter(
+    prefix="/projects",
+    tags=["Project Management"],
+)
+
+
+# POST - Create a new project
+@router.post(
+    "/",
+    response_model=ProjectResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_new_project(
+    project_data: ProjectCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("Admin", "Project Manager")),
+):
+    return create_project(db, project_data)
+
+
+# GET - Retrieve all active projects
+@router.get(
+    "/",
+    response_model=list[ProjectResponse],
+)
+def get_projects(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("Admin", "Project Manager")),
+):
+    return get_all_projects(db)
+
+
+# GET - Retrieve project details
+@router.get(
+    "/{project_id}",
+    response_model=ProjectResponse,
+)
+def get_project(
+    project_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("Admin", "Project Manager")),
+):
+    return get_project_by_id(db, project_id)
+
+
+# PATCH - Update project details
+@router.patch(
+    "/{project_id}",
+    response_model=ProjectResponse,
+)
+def edit_project(
+    project_id: int,
+    payload: ProjectUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("Admin", "Project Manager")),
+):
+    return update_project(
+        db=db,
+        project_id=project_id,
+        update_data=payload.model_dump(exclude_unset=True),
+    )
+
+
+# PATCH - Archive a project
+@router.patch(
+    "/{project_id}/archive",
+    response_model=ProjectResponse,
+)
+def archive_project_endpoint(
+    project_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("Admin", "Project Manager"))
+):
+    return archive_project(
+        db=db,
+        project_id=project_id,
+    )
+
+
+# PATCH - Restore an archived project
+@router.patch(
+    "/{project_id}/restore",
+    response_model=ProjectResponse,
+)
+def restore_project_endpoint(
+    project_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("Admin", "Project Manager"))
+):
+    return restore_project(
+        db=db,
+        project_id=project_id,
+    )
+
+
+# POST - Add a member to a project
+@router.post(
+    "/{project_id}/members",
+    response_model=ProjectMemberResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def add_member_to_project(
+    project_id: int,
+    member_data: ProjectMemberCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("Admin", "Project Manager")),
+):
+    return add_project_member(
+        db=db,
+        project_id=project_id,
+        user_id=member_data.user_id,
+    )
+
+
+# GET - Retrieve active project members
+@router.get(
+    "/{project_id}/members",
+    response_model=list[ProjectMemberResponse],
+)
+def get_members(
+    project_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("Admin")),
+):
+    return get_project_members(
+        db=db,
+        project_id=project_id,
+    )
+
+
+# DELETE - Remove a project member (soft removal)
+@router.delete(
+    "/{project_id}/members/{user_id}",
+    response_model=ProjectMemberRemovalResponse,
+)
+def remove_member_from_project(
+    project_id: int,
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("Admin", "Project Manager")),
+):
+    return remove_project_member(
+        db=db,
+        project_id=project_id,
+        user_id=user_id,
+    )

@@ -1,0 +1,117 @@
+
+from datetime import date, datetime
+
+from pydantic import BaseModel, Field, ConfigDict, model_validator
+
+
+# Create Project
+class ProjectCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=150)
+    key: str = Field(min_length=2, max_length=20)
+    description: str | None = Field(default=None, max_length=5000)
+    icon: str | None = Field(default=None, max_length=500)
+    project_manager_id: int = Field(gt=0)
+    team_id: int = Field(gt=0)
+    start_date: date | None = None
+    end_date: date | None = None
+    status: str = "Planning"
+    visibility: str | None = None
+
+    @model_validator(mode="after")
+    def validate_dates(self):
+        if (
+            self.start_date
+            and self.end_date
+            and self.end_date < self.start_date
+        ):
+            raise ValueError("End date cannot be earlier than start date")
+
+        if self.status not in {
+            "Planning",
+            "Active",
+            "On Hold",
+            "Completed",
+            "Archived",
+        }:
+            raise ValueError("Invalid project status")
+
+        return self
+
+
+# Update Project
+class ProjectUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=150)
+    key: str | None = Field(default=None, min_length=2, max_length=20)
+    description: str | None = Field(default=None, max_length=5000)
+    icon: str | None = Field(default=None, max_length=500)
+    project_manager_id: int | None = Field(default=None, gt=0)
+    team_id: int | None = Field(default=None, gt=0)
+    start_date: date | None = None
+    end_date: date | None = None
+    status: str | None = None
+    visibility: str | None = None
+
+    @model_validator(mode="after")
+    def validate_dates_and_status(self):
+        if (
+            self.start_date
+            and self.end_date
+            and self.end_date < self.start_date
+        ):
+            raise ValueError("End date cannot be earlier than start date")
+
+        if self.status is not None and self.status not in {
+            "Planning",
+            "Active",
+            "On Hold",
+            "Completed",
+            "Archived",
+        }:
+            raise ValueError("Invalid project status")
+
+        return self
+
+
+# Project Response
+class ProjectResponse(BaseModel):
+    id: int
+    name: str
+    key: str
+    description: str | None
+    icon: str | None
+    project_manager_id: int
+    team_id: int
+    start_date: date | None
+    end_date: date | None
+    status: str
+    visibility: str | None
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+# Add Project Member Request
+class ProjectMemberCreate(BaseModel):
+    user_id: int = Field(gt=0)
+
+
+# Project Member Response
+class ProjectMemberResponse(BaseModel):
+    id: int
+    project_id: int
+    user_id: int
+    joined_at: datetime
+    left_at: datetime | None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+# Remove Project Member Response
+class ProjectMemberRemovalResponse(BaseModel):
+    id: int
+    project_id: int
+    user_id: int
+    joined_at: datetime
+    left_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
