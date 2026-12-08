@@ -1,3 +1,4 @@
+
 from datetime import date, datetime
 
 from sqlalchemy import (
@@ -69,8 +70,6 @@ class Project(Base):
         nullable=False,
     )
 
-    # Visibility values will be validated once the allowed
-    # visibility options are confirmed.
     visibility: Mapped[str | None] = mapped_column(
         String(30),
         nullable=True,

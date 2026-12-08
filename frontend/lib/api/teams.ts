@@ -1,16 +1,14 @@
-
 import { apiClient } from "./client";
 
-// Team response
 export interface Team {
   id: number;
   name: string;
   description: string | null;
   team_lead_id: number | null;
+  project_manager_id: number | null;
   created_at: string;
 }
 
-// Team member response
 export interface TeamMember {
   id: number;
   team_id: number;
@@ -24,30 +22,59 @@ export interface TeamMember {
   left_at: string | null;
 }
 
-// Create team request
+export interface TeamPermission {
+  id: number;
+  team_id: number;
+  user_id: number;
+  permission: "view" | "manage";
+  created_at: string;
+}
+
+export interface MyTeamPermission {
+  team_id: number;
+  permission: "view" | "manage";
+  can_manage: boolean;
+}
+
+export interface EligibleTeamMember {
+  id: number;
+  full_name: string;
+  email: string;
+  role_id: number;
+  role: string;
+  is_active: boolean;
+}
+
+export interface TeamPermissionCreate {
+  user_id: number;
+  permission: "view" | "manage";
+}
+
+export interface TeamPermissionUpdate {
+  permission: "view" | "manage";
+}
+
 export interface TeamCreate {
   name: string;
   description?: string | null;
+  project_manager_id: number;
 }
 
-// Update team request
 export interface TeamUpdate {
   name?: string | null;
   description?: string | null;
+  project_manager_id?: number | null;
   is_archived?: boolean | null;
 }
 
-// Add team member request
 export interface TeamMemberCreate {
   user_id: number;
 }
 
-// Assign team lead request
 export interface TeamLeadUpdate {
   user_id: number;
 }
 
-// Remove team member response
 export interface TeamMemberRemovalResponse {
   id: number;
   team_id: number;
@@ -56,7 +83,6 @@ export interface TeamMemberRemovalResponse {
   left_at: string;
 }
 
-// Archive team response
 export interface TeamArchiveResponse {
   message: string;
   team_id: number;
@@ -65,13 +91,11 @@ export interface TeamArchiveResponse {
 }
 
 export const teamsApi = {
-  // Get all teams
   getTeams: async (): Promise<Team[]> => {
     const response = await apiClient.get<Team[]>("/teams/");
     return response.data;
   },
 
-  // Get members of a team
   getTeamMembers: async (teamId: number): Promise<TeamMember[]> => {
     const response = await apiClient.get<TeamMember[]>(
       `/teams/${teamId}/members`,
@@ -79,25 +103,32 @@ export const teamsApi = {
     return response.data;
   },
 
-  // Create a team
+  getMyTeamPermission: async (teamId: number): Promise<MyTeamPermission> => {
+    const response = await apiClient.get<MyTeamPermission>(
+      `/teams/${teamId}/my-permission`,
+    );
+    return response.data;
+  },
+
+  getEligibleTeamMembers: async (
+    teamId: number,
+  ): Promise<EligibleTeamMember[]> => {
+    const response = await apiClient.get<EligibleTeamMember[]>(
+      `/teams/${teamId}/eligible-members`,
+    );
+    return response.data;
+  },
+
   createTeam: async (data: TeamCreate): Promise<Team> => {
     const response = await apiClient.post<Team>("/teams/", data);
     return response.data;
   },
 
-  // Update a team
-  updateTeam: async (
-    teamId: number,
-    data: TeamUpdate,
-  ): Promise<Team> => {
-    const response = await apiClient.patch<Team>(
-      `/teams/${teamId}`,
-      data,
-    );
+  updateTeam: async (teamId: number, data: TeamUpdate): Promise<Team> => {
+    const response = await apiClient.patch<Team>(`/teams/${teamId}`, data);
     return response.data;
   },
 
-  // Add a team member
   addTeamMember: async (
     teamId: number,
     data: TeamMemberCreate,
@@ -109,37 +140,65 @@ export const teamsApi = {
     return response.data;
   },
 
-  // Remove a team member
   removeTeamMember: async (
     teamId: number,
     userId: number,
   ): Promise<TeamMemberRemovalResponse> => {
-    const response =
-      await apiClient.delete<TeamMemberRemovalResponse>(
-        `/teams/${teamId}/members/${userId}`,
-      );
+    const response = await apiClient.delete<TeamMemberRemovalResponse>(
+      `/teams/${teamId}/members/${userId}`,
+    );
     return response.data;
   },
 
-  // Assign team lead
   assignTeamLead: async (
     teamId: number,
     data: TeamLeadUpdate,
   ): Promise<Team> => {
-    const response = await apiClient.patch<Team>(
-      `/teams/${teamId}/lead`,
+    const response = await apiClient.patch<Team>(`/teams/${teamId}/lead`, data);
+    return response.data;
+  },
+
+  archiveTeam: async (teamId: number): Promise<TeamArchiveResponse> => {
+    const response = await apiClient.patch<TeamArchiveResponse>(
+      `/teams/${teamId}/archive`,
+    );
+    return response.data;
+  },
+
+  grantTeamPermission: async (
+    teamId: number,
+    data: TeamPermissionCreate,
+  ): Promise<TeamPermission> => {
+    const response = await apiClient.post<TeamPermission>(
+      `/teams/${teamId}/permissions`,
       data,
     );
     return response.data;
   },
 
-  // Archive a team
-  archiveTeam: async (
-    teamId: number,
-  ): Promise<TeamArchiveResponse> => {
-    const response = await apiClient.patch<TeamArchiveResponse>(
-      `/teams/${teamId}/archive`,
+  getTeamPermissions: async (teamId: number): Promise<TeamPermission[]> => {
+    const response = await apiClient.get<TeamPermission[]>(
+      `/teams/${teamId}/permissions`,
     );
     return response.data;
+  },
+
+  updateTeamPermission: async (
+    teamId: number,
+    userId: number,
+    data: TeamPermissionUpdate,
+  ): Promise<TeamPermission> => {
+    const response = await apiClient.patch<TeamPermission>(
+      `/teams/${teamId}/permissions/${userId}`,
+      data,
+    );
+    return response.data;
+  },
+
+  revokeTeamPermission: async (
+    teamId: number,
+    userId: number,
+  ): Promise<void> => {
+    await apiClient.delete(`/teams/${teamId}/permissions/${userId}`);
   },
 };

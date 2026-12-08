@@ -1,9 +1,6 @@
 
 from datetime import datetime, timezone
-from fastapi import HTTPException
-from app.models.team import Team
-from app.models.team_member import TeamMember
-from app.models.user import User
+
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -15,9 +12,53 @@ from app.models.user import User
 from app.models.role import Role
 from app.schemas.team import TeamCreate
 
+from app.services.team_authorization import (
+    authorize_team_access,
+    get_accessible_teams,
+)
 
-# Create a new team
-def create_team(db: Session, team_data: TeamCreate) -> Team:
+
+# --------------------------------------------------
+# VALIDATE DESIGNATED PROJECT MANAGER
+# --------------------------------------------------
+
+def validate_project_manager(
+    db: Session,
+    user_id: int,
+) -> User:
+
+    user = db.get(User, user_id)
+
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Project Manager not found",
+        )
+
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot assign an inactive Project Manager",
+        )
+
+    if not user.role or user.role.name != "Project Manager":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Selected user must have the Project Manager role",
+        )
+
+    return user
+
+
+# --------------------------------------------------
+# CREATE TEAM (ADMIN ONLY THROUGH API)
+# --------------------------------------------------
+
+def create_team(
+    db: Session,
+    team_data: TeamCreate,
+) -> Team:
+
     team_name = team_data.name.strip()
 
     existing_team = db.scalar(
@@ -30,6 +71,17 @@ def create_team(db: Session, team_data: TeamCreate) -> Team:
             detail="A team with this name already exists",
         )
 
+    if team_data.project_manager_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="A designated Project Manager is required when creating a team",
+        )
+
+    validate_project_manager(
+        db=db,
+        user_id=team_data.project_manager_id,
+    )
+
     new_team = Team(
         name=team_name,
         description=(
@@ -37,12 +89,14 @@ def create_team(db: Session, team_data: TeamCreate) -> Team:
             if team_data.description
             else None
         ),
+        project_manager_id=team_data.project_manager_id,
     )
 
     try:
         db.add(new_team)
         db.commit()
         db.refresh(new_team)
+
         return new_team
 
     except IntegrityError:
@@ -60,32 +114,40 @@ def create_team(db: Session, team_data: TeamCreate) -> Team:
         )
 
 
-# Retrieve all active teams
-def get_all_teams(db: Session) -> list[Team]:
-    teams = db.scalars(
-        select(Team)
-        .where(Team.is_archived.is_(False))
-        .order_by(Team.created_at.desc())
-    ).all()
+# --------------------------------------------------
+# GET TEAMS ACCESSIBLE TO CURRENT USER
+# --------------------------------------------------
 
-    return list(teams)
+def get_all_teams(
+    db: Session,
+    current_user: User,
+) -> list[Team]:
+
+    return get_accessible_teams(
+        db=db,
+        current_user=current_user,
+    )
 
 
-# Add a member to a team
+# --------------------------------------------------
+# ADD TEAM MEMBER (MANAGE REQUIRED)
+# --------------------------------------------------
+
 def add_team_member(
     db: Session,
     team_id: int,
     user_id: int,
+    current_user: User,
 ) -> TeamMember:
 
-    # Check whether the team exists
-    team = db.get(Team, team_id)
+    authorize_team_access(
+        db=db,
+        current_user=current_user,
+        team_id=team_id,
+        required_permission="manage",
+    )
 
-    if not team:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Team not found",
-        )
+    team = db.get(Team, team_id)
 
     if team.is_archived:
         raise HTTPException(
@@ -93,7 +155,6 @@ def add_team_member(
             detail="Cannot add members to an archived team",
         )
 
-    # Check whether the user exists
     user = db.get(User, user_id)
 
     if not user:
@@ -102,14 +163,12 @@ def add_team_member(
             detail="User not found",
         )
 
-    # Check whether the user is active
     if not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Cannot add an inactive user to a team",
         )
 
-    # Check existing membership
     membership = db.scalar(
         select(TeamMember).where(
             TeamMember.team_id == team_id,
@@ -124,7 +183,6 @@ def add_team_member(
                 detail="User is already a member of this team",
             )
 
-        # Reactivate previous membership
         membership.left_at = None
 
     else:
@@ -154,23 +212,23 @@ def add_team_member(
         )
 
 
+# --------------------------------------------------
+# GET TEAM MEMBERS (VIEW REQUIRED)
+# --------------------------------------------------
 
-# Retrieve detailed active team members
 def get_team_members(
     db: Session,
     team_id: int,
+    current_user: User,
 ) -> list[dict]:
 
-    # Check whether the team exists
-    team = db.get(Team, team_id)
+    team = authorize_team_access(
+        db=db,
+        current_user=current_user,
+        team_id=team_id,
+        required_permission="view",
+    )
 
-    if not team:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Team not found",
-        )
-
-    # Join membership, team, user and role tables
     statement = (
         select(
             TeamMember,
@@ -211,23 +269,25 @@ def get_team_members(
 
     return members
 
-# Remove a member from a team (soft removal)
+
+# --------------------------------------------------
+# REMOVE TEAM MEMBER (MANAGE REQUIRED)
+# --------------------------------------------------
+
 def remove_team_member(
     db: Session,
     team_id: int,
     user_id: int,
+    current_user: User,
 ) -> TeamMember:
 
-    # Check whether the team exists
-    team = db.get(Team, team_id)
+    team = authorize_team_access(
+        db=db,
+        current_user=current_user,
+        team_id=team_id,
+        required_permission="manage",
+    )
 
-    if not team:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Team not found",
-        )
-
-    # Find active membership
     membership = db.scalar(
         select(TeamMember).where(
             TeamMember.team_id == team_id,
@@ -242,7 +302,6 @@ def remove_team_member(
             detail="Active team membership not found",
         )
 
-    # Prevent removing the current team lead
     if team.team_lead_id == user_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -263,75 +322,92 @@ def remove_team_member(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Unable to remove team member",
         )
-def assign_team_lead(db: Session, team_id: int, user_id: int):
-    # Check whether the team exists
-    team = db.query(Team).filter(Team.id == team_id).first()
 
-    if not team:
-        raise HTTPException(
-            status_code=404,
-            detail="Team not found"
-        )
+
+# --------------------------------------------------
+# ASSIGN TEAM LEAD (MANAGE REQUIRED)
+# --------------------------------------------------
+
+def assign_team_lead(
+    db: Session,
+    team_id: int,
+    user_id: int,
+    current_user: User,
+) -> Team:
+
+    team = authorize_team_access(
+        db=db,
+        current_user=current_user,
+        team_id=team_id,
+        required_permission="manage",
+    )
 
     if team.is_archived:
         raise HTTPException(
-            status_code=400,
-            detail="Cannot assign a lead to an archived team"
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot assign a lead to an archived team",
         )
 
-    # Check whether the user exists
-    user = db.query(User).filter(User.id == user_id).first()
+    user = db.get(User, user_id)
 
     if not user:
         raise HTTPException(
-            status_code=404,
-            detail="User not found"
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found",
         )
 
     if not user.is_active:
         raise HTTPException(
-            status_code=400,
-            detail="Cannot assign an inactive user as team lead"
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot assign an inactive user as team lead",
         )
 
-    # Check whether the user is an active team member
-    membership = (
-        db.query(TeamMember)
-        .filter(
+    membership = db.scalar(
+        select(TeamMember).where(
             TeamMember.team_id == team_id,
             TeamMember.user_id == user_id,
-            TeamMember.left_at.is_(None)
+            TeamMember.left_at.is_(None),
         )
-        .first()
     )
 
     if not membership:
         raise HTTPException(
-            status_code=400,
-            detail="Team lead must be an active member of the team"
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Team lead must be an active member of the team",
         )
 
-    # Assign or change team lead
-    team.team_lead_id = user_id
+    try:
+        team.team_lead_id = user_id
 
-    db.commit()
-    db.refresh(team)
+        db.commit()
+        db.refresh(team)
 
-    return team
+        return team
 
-# Archive a team (soft archive)
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Unable to assign team lead",
+        )
+
+
+# --------------------------------------------------
+# ARCHIVE TEAM (MANAGE REQUIRED)
+# --------------------------------------------------
+
 def archive_team(
     db: Session,
     team_id: int,
+    current_user: User,
 ) -> Team:
 
-    team = db.get(Team, team_id)
-
-    if not team:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Team not found",
-        )
+    team = authorize_team_access(
+        db=db,
+        current_user=current_user,
+        team_id=team_id,
+        required_permission="manage",
+    )
 
     if team.is_archived:
         raise HTTPException(
@@ -355,20 +431,23 @@ def archive_team(
         )
 
 
-# Update team details, archive or restore a team
+# --------------------------------------------------
+# UPDATE TEAM DETAILS (MANAGE REQUIRED)
+# --------------------------------------------------
+
 def update_team(
     db: Session,
     team_id: int,
     update_data: dict,
+    current_user: User,
 ) -> Team:
 
-    team = db.get(Team, team_id)
-
-    if not team:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Team not found",
-        )
+    team = authorize_team_access(
+        db=db,
+        current_user=current_user,
+        team_id=team_id,
+        required_permission="manage",
+    )
 
     if not update_data:
         raise HTTPException(
@@ -376,7 +455,14 @@ def update_team(
             detail="No update fields provided",
         )
 
-    # Validate archive status if supplied
+    # Only Admin can change the designated Project Manager
+    if "project_manager_id" in update_data:
+        if not current_user.role or current_user.role.name != "Admin":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only Admin can change the designated Project Manager",
+            )
+
     if "is_archived" in update_data:
         if update_data["is_archived"] is None:
             raise HTTPException(
@@ -384,19 +470,31 @@ def update_team(
                 detail="is_archived cannot be null",
             )
 
-    # Archived teams can only be restored, not edited
     if team.is_archived:
         restoring = update_data.get("is_archived") is False
 
         if not restoring and (
-            "name" in update_data or "description" in update_data
+            "name" in update_data
+            or "description" in update_data
+            or "project_manager_id" in update_data
         ):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Restore the team before editing its details",
             )
 
-    # Update team name
+    # Validate the new Project Manager before modifying the team
+    new_project_manager_id = None
+
+    if "project_manager_id" in update_data:
+        new_project_manager_id = update_data["project_manager_id"]
+
+        if new_project_manager_id is not None:
+            validate_project_manager(
+                db=db,
+                user_id=new_project_manager_id,
+            )
+
     if "name" in update_data:
         name = update_data["name"]
 
@@ -423,7 +521,6 @@ def update_team(
 
         team.name = name
 
-    # Update description
     if "description" in update_data:
         description = update_data["description"]
 
@@ -431,14 +528,23 @@ def update_team(
             description.strip() if description else None
         )
 
-    # Archive or restore
     if "is_archived" in update_data:
         team.is_archived = update_data["is_archived"]
+
+    if "project_manager_id" in update_data:
+        team.project_manager_id = new_project_manager_id
 
     try:
         db.commit()
         db.refresh(team)
         return team
+
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Unable to update team due to a database constraint",
+        )
 
     except SQLAlchemyError:
         db.rollback()

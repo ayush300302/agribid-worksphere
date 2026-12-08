@@ -15,7 +15,6 @@ from app.models.role import Role
 from app.schemas.project import ProjectCreate
 
 
-# Allowed project statuses
 PROJECT_STATUSES = {
     "Planning",
     "Active",
@@ -25,8 +24,97 @@ PROJECT_STATUSES = {
 }
 
 
-# Validate project manager
-def validate_project_manager(db: Session, user_id: int) -> User:
+# ---------------------------------------------------------
+# PROJECT AUTHORIZATION
+# ---------------------------------------------------------
+
+def get_project_or_404(
+    db: Session,
+    project_id: int,
+) -> Project:
+
+    project = db.get(Project, project_id)
+
+    if not project:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Project not found",
+        )
+
+    return project
+
+
+def authorize_project_access(
+    db: Session,
+    project: Project,
+    current_user: User,
+    require_manage: bool = False,
+) -> Project:
+
+    if not current_user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Your account is inactive",
+        )
+
+    role_name = current_user.role.name
+
+    # Admin has complete access.
+    if role_name == "Admin":
+        return project
+
+    # Project Managers can access only their own projects.
+    if role_name == "Project Manager":
+
+        if project.project_manager_id != current_user.id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You do not have access to this project",
+            )
+
+        return project
+
+    # Developers and Testers can only view projects
+    # where they have an active project membership.
+    if role_name in {"Developer", "Tester"}:
+
+        if require_manage:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You have read-only access to this project",
+            )
+
+        membership = db.scalar(
+            select(ProjectMember).where(
+                ProjectMember.project_id == project.id,
+                ProjectMember.user_id == current_user.id,
+                ProjectMember.left_at.is_(None),
+            )
+        )
+
+        if not membership:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You are not an active member of this project",
+            )
+
+        return project
+
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="You do not have permission to access projects",
+    )
+
+
+# ---------------------------------------------------------
+# VALIDATION HELPERS
+# ---------------------------------------------------------
+
+def validate_project_manager(
+    db: Session,
+    user_id: int,
+) -> User:
+
     user = db.get(User, user_id)
 
     if not user:
@@ -52,8 +140,11 @@ def validate_project_manager(db: Session, user_id: int) -> User:
     return user
 
 
-# Validate assigned team
-def validate_project_team(db: Session, team_id: int) -> Team:
+def validate_project_team(
+    db: Session,
+    team_id: int,
+) -> Team:
+
     team = db.get(Team, team_id)
 
     if not team:
@@ -71,11 +162,63 @@ def validate_project_team(db: Session, team_id: int) -> Team:
     return team
 
 
-# Create a new project
+def validate_team_project_manager(
+    db: Session,
+    team_id: int,
+    manager_id: int,
+) -> Team:
+
+    team = validate_project_team(db, team_id)
+
+    if team.project_manager_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "This team does not have a designated Project Manager. "
+                "Please assign one before creating a project."
+            ),
+        )
+
+    if team.project_manager_id != manager_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "The Project Manager must match the designated "
+                "Project Manager of the selected team."
+            ),
+        )
+
+    validate_project_manager(
+        db=db,
+        user_id=team.project_manager_id,
+    )
+
+    return team
+
+
+# ---------------------------------------------------------
+# CREATE PROJECT
+# ---------------------------------------------------------
+
 def create_project(
     db: Session,
     project_data: ProjectCreate,
+    current_user: User,
 ) -> Project:
+
+    if not current_user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Your account is inactive",
+        )
+
+    role_name = current_user.role.name
+
+    if role_name not in {"Admin", "Project Manager"}:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only Admins and Project Managers can create projects",
+        )
 
     project_key = project_data.key.strip().upper()
 
@@ -95,17 +238,31 @@ def create_project(
             detail="A project with this key already exists",
         )
 
-    validate_project_manager(
-        db,
-        project_data.project_manager_id,
-    )
+    # A Project Manager can only create projects
+    # assigned to themselves.
+    if role_name == "Project Manager":
 
-    validate_project_team(
-        db,
-        project_data.team_id,
+        if project_data.project_manager_id != current_user.id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You can only create projects assigned to yourself",
+            )
+
+        manager_id = current_user.id
+
+    else:
+        manager_id = project_data.project_manager_id
+
+    # The selected Project Manager must match
+    # the designated Project Manager of the selected Team.
+    validate_team_project_manager(
+        db=db,
+        team_id=project_data.team_id,
+        manager_id=manager_id,
     )
 
     if project_data.start_date and project_data.end_date:
+
         if project_data.end_date < project_data.start_date:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -121,7 +278,7 @@ def create_project(
             else None
         ),
         icon=project_data.icon,
-        project_manager_id=project_data.project_manager_id,
+        project_manager_id=manager_id,
         team_id=project_data.team_id,
         start_date=project_data.start_date,
         end_date=project_data.end_date,
@@ -151,49 +308,101 @@ def create_project(
         )
 
 
-# Retrieve all active projects
-def get_all_projects(db: Session) -> list[Project]:
+# ---------------------------------------------------------
+# GET ALL ACCESSIBLE ACTIVE PROJECTS
+# ---------------------------------------------------------
+
+def get_all_projects(
+    db: Session,
+    current_user: User,
+) -> list[Project]:
+
+    if not current_user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Your account is inactive",
+        )
+
+    role_name = current_user.role.name
+
+    statement = select(Project).where(
+        Project.status != "Archived"
+    )
+
+    if role_name == "Admin":
+        pass
+
+    elif role_name == "Project Manager":
+        statement = statement.where(
+            Project.project_manager_id == current_user.id
+        )
+
+    elif role_name in {"Developer", "Tester"}:
+        statement = (
+            statement
+            .join(
+                ProjectMember,
+                ProjectMember.project_id == Project.id,
+            )
+            .where(
+                ProjectMember.user_id == current_user.id,
+                ProjectMember.left_at.is_(None),
+            )
+        )
+
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have permission to view projects",
+        )
 
     projects = db.scalars(
-        select(Project)
-        .where(Project.status != "Archived")
-        .order_by(Project.created_at.desc())
-    ).all()
+        statement.order_by(Project.created_at.desc())
+    ).unique().all()
 
     return list(projects)
 
 
-# Retrieve a project by ID
+# ---------------------------------------------------------
+# GET PROJECT BY ID
+# ---------------------------------------------------------
+
 def get_project_by_id(
     db: Session,
     project_id: int,
+    current_user: User,
 ) -> Project:
 
-    project = db.get(Project, project_id)
+    project = get_project_or_404(db, project_id)
 
-    if not project:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Project not found",
-        )
+    authorize_project_access(
+        db,
+        project,
+        current_user,
+    )
 
     return project
 
 
-# Update project details
+# ---------------------------------------------------------
+# UPDATE PROJECT
+# ---------------------------------------------------------
+
 def update_project(
     db: Session,
     project_id: int,
     update_data: dict,
+    current_user: User,
 ) -> Project:
 
-    project = db.get(Project, project_id)
+    project = get_project_or_404(db, project_id)
 
-    if not project:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Project not found",
-        )
+    authorize_project_access(
+        db,
+        project,
+        current_user,
+        require_manage=True,
+    )
 
     if project.status == "Archived":
         raise HTTPException(
@@ -207,8 +416,53 @@ def update_project(
             detail="No update fields provided",
         )
 
-    # Validate project name
+    # Only Admins can transfer project ownership.
+    if (
+        "project_manager_id" in update_data
+        and current_user.role.name != "Admin"
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only Admins can change project ownership",
+        )
+
+    # Validate the resulting Team and Project Manager
+    # whenever either association is changed.
+    if (
+        "team_id" in update_data
+        or "project_manager_id" in update_data
+    ):
+
+        target_team_id = update_data.get(
+            "team_id",
+            project.team_id,
+        )
+
+        target_manager_id = update_data.get(
+            "project_manager_id",
+            project.project_manager_id,
+        )
+
+        if target_team_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Project team cannot be null",
+            )
+
+        if target_manager_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Project manager cannot be null",
+            )
+
+        validate_team_project_manager(
+            db=db,
+            team_id=target_team_id,
+            manager_id=target_manager_id,
+        )
+
     if "name" in update_data:
+
         name = update_data["name"]
 
         if name is None or not name.strip():
@@ -219,8 +473,8 @@ def update_project(
 
         project.name = name.strip()
 
-    # Validate and update project key
     if "key" in update_data:
+
         key = update_data["key"]
 
         if key is None or not key.strip():
@@ -246,20 +500,19 @@ def update_project(
 
         project.key = key
 
-    # Update description
     if "description" in update_data:
+
         description = update_data["description"]
 
         project.description = (
             description.strip() if description else None
         )
 
-    # Update icon
     if "icon" in update_data:
         project.icon = update_data["icon"]
 
-    # Validate project manager
     if "project_manager_id" in update_data:
+
         manager_id = update_data["project_manager_id"]
 
         if manager_id is None:
@@ -269,10 +522,11 @@ def update_project(
             )
 
         validate_project_manager(db, manager_id)
+
         project.project_manager_id = manager_id
 
-    # Validate assigned team
     if "team_id" in update_data:
+
         team_id = update_data["team_id"]
 
         if team_id is None:
@@ -282,9 +536,9 @@ def update_project(
             )
 
         validate_project_team(db, team_id)
+
         project.team_id = team_id
 
-    # Update dates
     if "start_date" in update_data:
         project.start_date = update_data["start_date"]
 
@@ -301,8 +555,8 @@ def update_project(
             detail="End date cannot be earlier than start date",
         )
 
-    # Update status
     if "status" in update_data:
+
         new_status = update_data["status"]
 
         if new_status not in PROJECT_STATUSES - {"Archived"}:
@@ -313,7 +567,6 @@ def update_project(
 
         project.status = new_status
 
-    # Update visibility
     if "visibility" in update_data:
         project.visibility = update_data["visibility"]
 
@@ -338,19 +591,24 @@ def update_project(
         )
 
 
-# Archive a project
+# ---------------------------------------------------------
+# ARCHIVE PROJECT
+# ---------------------------------------------------------
+
 def archive_project(
     db: Session,
     project_id: int,
+    current_user: User,
 ) -> Project:
 
-    project = db.get(Project, project_id)
+    project = get_project_or_404(db, project_id)
 
-    if not project:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Project not found",
-        )
+    authorize_project_access(
+        db,
+        project,
+        current_user,
+        require_manage=True,
+    )
 
     if project.status == "Archived":
         raise HTTPException(
@@ -374,19 +632,24 @@ def archive_project(
         )
 
 
-# Restore an archived project
+# ---------------------------------------------------------
+# RESTORE PROJECT
+# ---------------------------------------------------------
+
 def restore_project(
     db: Session,
     project_id: int,
+    current_user: User,
 ) -> Project:
 
-    project = db.get(Project, project_id)
+    project = get_project_or_404(db, project_id)
 
-    if not project:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Project not found",
-        )
+    authorize_project_access(
+        db,
+        project,
+        current_user,
+        require_manage=True,
+    )
 
     if project.status != "Archived":
         raise HTTPException(
@@ -394,7 +657,6 @@ def restore_project(
             detail="Project is not archived",
         )
 
-    # Ensure the assigned team is still active
     validate_project_team(db, project.team_id)
 
     try:
@@ -413,20 +675,25 @@ def restore_project(
         )
 
 
-# Add a member to a project
+# ---------------------------------------------------------
+# ADD PROJECT MEMBER
+# ---------------------------------------------------------
+
 def add_project_member(
     db: Session,
     project_id: int,
     user_id: int,
+    current_user: User,
 ) -> ProjectMember:
 
-    project = db.get(Project, project_id)
+    project = get_project_or_404(db, project_id)
 
-    if not project:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Project not found",
-        )
+    authorize_project_access(
+        db,
+        project,
+        current_user,
+        require_manage=True,
+    )
 
     if project.status == "Archived":
         raise HTTPException(
@@ -448,7 +715,7 @@ def add_project_member(
             detail="Cannot add an inactive user to a project",
         )
 
-    # User must belong to the project's assigned team
+    # The user must be an active member of the assigned team.
     team_membership = db.scalar(
         select(TeamMember).where(
             TeamMember.team_id == project.team_id,
@@ -471,21 +738,23 @@ def add_project_member(
     )
 
     if membership:
+
         if membership.left_at is None:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="User is already a member of this project",
             )
 
-        # Reactivate previous membership
         membership.left_at = None
         membership.joined_at = datetime.now(timezone.utc)
 
     else:
+
         membership = ProjectMember(
             project_id=project_id,
             user_id=user_id,
         )
+
         db.add(membership)
 
     try:
@@ -509,19 +778,23 @@ def add_project_member(
         )
 
 
-# Retrieve active project members
+# ---------------------------------------------------------
+# GET ACTIVE PROJECT MEMBERS
+# ---------------------------------------------------------
+
 def get_project_members(
     db: Session,
     project_id: int,
+    current_user: User,
 ) -> list[dict]:
 
-    project = db.get(Project, project_id)
+    project = get_project_or_404(db, project_id)
 
-    if not project:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Project not found",
-        )
+    authorize_project_access(
+        db,
+        project,
+        current_user,
+    )
 
     statement = (
         select(
@@ -544,6 +817,7 @@ def get_project_members(
     members = []
 
     for membership, user_name, email, role_name in results:
+
         members.append({
             "id": membership.id,
             "project_id": membership.project_id,
@@ -558,20 +832,25 @@ def get_project_members(
     return members
 
 
-# Remove a member from a project (soft removal)
+# ---------------------------------------------------------
+# REMOVE PROJECT MEMBER
+# ---------------------------------------------------------
+
 def remove_project_member(
     db: Session,
     project_id: int,
     user_id: int,
+    current_user: User,
 ) -> ProjectMember:
 
-    project = db.get(Project, project_id)
+    project = get_project_or_404(db, project_id)
 
-    if not project:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Project not found",
-        )
+    authorize_project_access(
+        db,
+        project,
+        current_user,
+        require_manage=True,
+    )
 
     membership = db.scalar(
         select(ProjectMember).where(

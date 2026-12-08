@@ -83,7 +83,7 @@ export default function DashboardPage() {
             Welcome back, {user?.full_name || "User"}!
           </h1>
           <p className="mt-2 text-sm text-gray-500">
-            Here's what's happening across your workspace.
+           Here&apos;s what&apos;s happening. across your workspace.
           </p>
         </div>
 

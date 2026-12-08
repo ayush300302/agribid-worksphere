@@ -9,7 +9,12 @@ class Settings(BaseSettings):
     # JWT Authentication Settings
     SECRET_KEY: str
     ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
+
+    # Access Token: 5 minutes
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 5
+
+    # Refresh Token: 7 days
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
     model_config = SettingsConfigDict(
         env_file=".env",

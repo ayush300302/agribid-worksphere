@@ -100,6 +100,13 @@ class ProjectMemberResponse(BaseModel):
     id: int
     project_id: int
     user_id: int
+
+    # These fields are populated by the GET project members endpoint.
+    # They remain optional for the POST add-member endpoint.
+    user_name: str | None = None
+    email: str | None = None
+    role: str | None = None
+
     joined_at: datetime
     left_at: datetime | None
 

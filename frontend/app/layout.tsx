@@ -20,9 +20,7 @@ export const metadata: Metadata = {
     "AgriBid WorkSphere - Internal project management and team collaboration platform.",
 };
 
-export default function RootLayout({
-  children,
-}: Readonly<LayoutProps<"/">>) {
+export default function RootLayout({ children }: Readonly<LayoutProps<"/">>) {
   return (
     <html
       lang="en"

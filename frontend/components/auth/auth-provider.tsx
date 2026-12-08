@@ -1,25 +1,14 @@
-
 "use client";
 
-import {
-  createContext,
-  useCallback,
-  useContext,
-} from "react";
+import { createContext, useCallback, useContext, useEffect } from "react";
 
 import type { ReactNode } from "react";
 
 import { useQueryClient } from "@tanstack/react-query";
 
-import {
-  authApi,
-  type UserResponse,
-} from "@/lib/api/auth";
+import { authApi, type UserResponse } from "@/lib/api/auth";
 
-import {
-  CURRENT_USER_QUERY_KEY,
-  useCurrentUser,
-} from "@/components/hooks/use-current-user";
+import { useCurrentUser } from "@/components/hooks/use-current-user";
 
 interface AuthContextType {
   user: UserResponse | undefined;
@@ -33,26 +22,53 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
 
-  const {
-    data: user,
-    isLoading,
-    isError,
-  } = useCurrentUser();
+  const { data: user, isLoading, isError } = useCurrentUser();
+
+  // ==========================================
+  // Logout
+  // ==========================================
 
   const logout = useCallback(async () => {
     try {
-      // Ask backend to delete the HttpOnly cookie
       await authApi.logout();
     } catch (error) {
       console.error("Backend logout failed:", error);
     } finally {
-      // Clear authenticated user and cached application data
       queryClient.clear();
-
-      // Redirect to login
       window.location.replace("/login");
     }
   }, [queryClient]);
+
+  // ==========================================
+  // Handle Expired Authentication Session
+  // ==========================================
+
+  useEffect(() => {
+    const handleSessionExpired = () => {
+      // Clear user data and cached application data.
+      queryClient.clear();
+
+      // Ask backend to clear authentication cookies.
+      void authApi.logout().catch((error) => {
+        console.error("Session cleanup failed:", error);
+      });
+
+      // Avoid repeatedly reloading the login page.
+      if (window.location.pathname !== "/login") {
+        window.location.replace("/login");
+      }
+    };
+
+    window.addEventListener("auth:session-expired", handleSessionExpired);
+
+    return () => {
+      window.removeEventListener("auth:session-expired", handleSessionExpired);
+    };
+  }, [queryClient]);
+
+  // ==========================================
+  // Authentication Context
+  // ==========================================
 
   const value: AuthContextType = {
     user,
@@ -61,12 +77,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     logout,
   };
 
-  return (
-    <AuthContext.Provider value={value}>
-      {children}
-    </AuthContext.Provider>
-  );
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
+
+// ==========================================
+// Authentication Hook
+// ==========================================
 
 export function useAuth() {
   const context = useContext(AuthContext);

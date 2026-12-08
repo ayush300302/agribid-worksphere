@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import require_roles
+from app.api.dependencies import get_current_user, require_roles
 from app.db.session import get_db
 from app.models.user import User
 
@@ -34,7 +34,11 @@ router = APIRouter(
 )
 
 
-# POST - Create a new project
+# ---------------------------------------------------------
+# CREATE PROJECT
+# Admin and Project Manager
+# ---------------------------------------------------------
+
 @router.post(
     "/",
     response_model=ProjectResponse,
@@ -43,24 +47,41 @@ router = APIRouter(
 def create_new_project(
     project_data: ProjectCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("Admin", "Project Manager")),
+    current_user: User = Depends(
+        require_roles("Admin", "Project Manager")
+    ),
 ):
-    return create_project(db, project_data)
+    return create_project(
+        db=db,
+        project_data=project_data,
+        current_user=current_user,
+    )
 
 
-# GET - Retrieve all active projects
+# ---------------------------------------------------------
+# GET ALL ACCESSIBLE PROJECTS
+# Admin, Project Manager, Developer, Tester
+# ---------------------------------------------------------
+
 @router.get(
     "/",
     response_model=list[ProjectResponse],
 )
 def get_projects(
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("Admin", "Project Manager")),
+    current_user: User = Depends(get_current_user),
 ):
-    return get_all_projects(db)
+    return get_all_projects(
+        db=db,
+        current_user=current_user,
+    )
 
 
-# GET - Retrieve project details
+# ---------------------------------------------------------
+# GET PROJECT DETAILS
+# All authorized project viewers
+# ---------------------------------------------------------
+
 @router.get(
     "/{project_id}",
     response_model=ProjectResponse,
@@ -68,12 +89,20 @@ def get_projects(
 def get_project(
     project_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("Admin", "Project Manager")),
+    current_user: User = Depends(get_current_user),
 ):
-    return get_project_by_id(db, project_id)
+    return get_project_by_id(
+        db=db,
+        project_id=project_id,
+        current_user=current_user,
+    )
 
 
-# PATCH - Update project details
+# ---------------------------------------------------------
+# UPDATE PROJECT
+# Admin and Project Manager
+# ---------------------------------------------------------
+
 @router.patch(
     "/{project_id}",
     response_model=ProjectResponse,
@@ -82,16 +111,23 @@ def edit_project(
     project_id: int,
     payload: ProjectUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("Admin", "Project Manager")),
+    current_user: User = Depends(
+        require_roles("Admin", "Project Manager")
+    ),
 ):
     return update_project(
         db=db,
         project_id=project_id,
         update_data=payload.model_dump(exclude_unset=True),
+        current_user=current_user,
     )
 
 
-# PATCH - Archive a project
+# ---------------------------------------------------------
+# ARCHIVE PROJECT
+# Admin and Project Manager
+# ---------------------------------------------------------
+
 @router.patch(
     "/{project_id}/archive",
     response_model=ProjectResponse,
@@ -99,15 +135,22 @@ def edit_project(
 def archive_project_endpoint(
     project_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("Admin", "Project Manager"))
+    current_user: User = Depends(
+        require_roles("Admin", "Project Manager")
+    ),
 ):
     return archive_project(
         db=db,
         project_id=project_id,
+        current_user=current_user,
     )
 
 
-# PATCH - Restore an archived project
+# ---------------------------------------------------------
+# RESTORE PROJECT
+# Admin and Project Manager
+# ---------------------------------------------------------
+
 @router.patch(
     "/{project_id}/restore",
     response_model=ProjectResponse,
@@ -115,15 +158,22 @@ def archive_project_endpoint(
 def restore_project_endpoint(
     project_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("Admin", "Project Manager"))
+    current_user: User = Depends(
+        require_roles("Admin", "Project Manager")
+    ),
 ):
     return restore_project(
         db=db,
         project_id=project_id,
+        current_user=current_user,
     )
 
 
-# POST - Add a member to a project
+# ---------------------------------------------------------
+# ADD PROJECT MEMBER
+# Admin and Project Manager
+# ---------------------------------------------------------
+
 @router.post(
     "/{project_id}/members",
     response_model=ProjectMemberResponse,
@@ -133,16 +183,23 @@ def add_member_to_project(
     project_id: int,
     member_data: ProjectMemberCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("Admin", "Project Manager")),
+    current_user: User = Depends(
+        require_roles("Admin", "Project Manager")
+    ),
 ):
     return add_project_member(
         db=db,
         project_id=project_id,
         user_id=member_data.user_id,
+        current_user=current_user,
     )
 
 
-# GET - Retrieve active project members
+# ---------------------------------------------------------
+# GET PROJECT MEMBERS
+# All authorized project viewers
+# ---------------------------------------------------------
+
 @router.get(
     "/{project_id}/members",
     response_model=list[ProjectMemberResponse],
@@ -150,15 +207,20 @@ def add_member_to_project(
 def get_members(
     project_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("Admin")),
+    current_user: User = Depends(get_current_user),
 ):
     return get_project_members(
         db=db,
         project_id=project_id,
+        current_user=current_user,
     )
 
 
-# DELETE - Remove a project member (soft removal)
+# ---------------------------------------------------------
+# REMOVE PROJECT MEMBER
+# Admin and Project Manager
+# ---------------------------------------------------------
+
 @router.delete(
     "/{project_id}/members/{user_id}",
     response_model=ProjectMemberRemovalResponse,
@@ -167,10 +229,13 @@ def remove_member_from_project(
     project_id: int,
     user_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("Admin", "Project Manager")),
+    current_user: User = Depends(
+        require_roles("Admin", "Project Manager")
+    ),
 ):
     return remove_project_member(
         db=db,
         project_id=project_id,
         user_id=user_id,
+        current_user=current_user,
     )

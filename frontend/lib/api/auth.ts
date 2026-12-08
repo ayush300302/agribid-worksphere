@@ -1,18 +1,26 @@
-
 import { apiClient } from "./client";
 
-// Login request payload
+// ==========================================
+// Login Request
+// ==========================================
+
 export interface LoginCredentials {
   email: string;
   password: string;
 }
 
-// Login API response
+// ==========================================
+// Authentication Response
+// ==========================================
+
 export interface LoginResponse {
   message: string;
 }
 
-// Current authenticated user response
+// ==========================================
+// Current Authenticated User
+// ==========================================
+
 export interface UserResponse {
   id: number;
   full_name: string;
@@ -22,18 +30,21 @@ export interface UserResponse {
   is_active: boolean;
 }
 
-// Authentication API functions
+// ==========================================
+// Authentication API
+// ==========================================
+
 export const authApi = {
   /**
    * Login user.
    * POST /api/v1/auth/login
+   *
+   * Backend sets access and refresh HttpOnly cookies.
    */
-  login: async (
-    credentials: LoginCredentials
-  ): Promise<LoginResponse> => {
+  login: async (credentials: LoginCredentials): Promise<LoginResponse> => {
     const response = await apiClient.post<LoginResponse>(
       "/auth/login",
-      credentials
+      credentials,
     );
 
     return response.data;
@@ -50,13 +61,26 @@ export const authApi = {
   },
 
   /**
-   * Logout user and delete authentication cookie.
+   * Refresh access and refresh tokens.
+   * POST /api/v1/auth/refresh
+   *
+   * Backend reads the refresh token from its HttpOnly cookie.
+   * New cookies are set automatically.
+   */
+  refresh: async (): Promise<{ message: string }> => {
+    const response = await apiClient.post<{ message: string }>("/auth/refresh");
+
+    return response.data;
+  },
+
+  /**
+   * Logout user.
    * POST /api/v1/auth/logout
+   *
+   * Backend revokes the refresh token and clears both cookies.
    */
   logout: async (): Promise<{ message: string }> => {
-    const response = await apiClient.post<{ message: string }>(
-      "/auth/logout"
-    );
+    const response = await apiClient.post<{ message: string }>("/auth/logout");
 
     return response.data;
   },

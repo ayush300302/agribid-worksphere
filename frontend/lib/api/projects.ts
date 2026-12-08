@@ -1,4 +1,3 @@
-
 import { apiClient } from "./client";
 
 export interface Project {
@@ -50,6 +49,9 @@ export interface ProjectMember {
   id: number;
   project_id: number;
   user_id: number;
+  user_name: string | null;
+  email: string | null;
+  role: string | null;
   joined_at: string;
   left_at: string | null;
 }
@@ -63,7 +65,7 @@ export interface ProjectMemberRemovalResponse {
 }
 
 export const projectsApi = {
-  // Get all active projects
+  // Get all projects accessible to the current user
   getProjects: async (): Promise<Project[]> => {
     const response = await apiClient.get<Project[]>("/projects/");
     return response.data;
@@ -71,9 +73,7 @@ export const projectsApi = {
 
   // Get project details
   getProjectById: async (projectId: number): Promise<Project> => {
-    const response = await apiClient.get<Project>(
-      `/projects/${projectId}`,
-    );
+    const response = await apiClient.get<Project>(`/projects/${projectId}`);
     return response.data;
   },
 
@@ -123,10 +123,8 @@ export const projectsApi = {
     return response.data;
   },
 
-  // Get project members (Admin only, according to backend)
-  getProjectMembers: async (
-    projectId: number,
-  ): Promise<ProjectMember[]> => {
+  // Get members of a project accessible to the current user
+  getProjectMembers: async (projectId: number): Promise<ProjectMember[]> => {
     const response = await apiClient.get<ProjectMember[]>(
       `/projects/${projectId}/members`,
     );
@@ -138,10 +136,9 @@ export const projectsApi = {
     projectId: number,
     userId: number,
   ): Promise<ProjectMemberRemovalResponse> => {
-    const response =
-      await apiClient.delete<ProjectMemberRemovalResponse>(
-        `/projects/${projectId}/members/${userId}`,
-      );
+    const response = await apiClient.delete<ProjectMemberRemovalResponse>(
+      `/projects/${projectId}/members/${userId}`,
+    );
     return response.data;
   },
-}
+};

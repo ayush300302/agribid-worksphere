@@ -11,7 +11,10 @@ import {
   UserX,
   RefreshCw,
   X,
+  ShieldAlert,
 } from "lucide-react";
+
+import { useAuth } from "@/components/auth/auth-provider";
 
 import {
   useUsers,
@@ -37,6 +40,10 @@ const initialForm: UserCreate = {
 };
 
 export default function UsersPage() {
+  const { user, isLoading: isAuthLoading } = useAuth();
+
+  const isAdmin = user?.role === "Admin";
+
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("All");
   const [statusFilter, setStatusFilter] = useState("All");
@@ -51,7 +58,7 @@ export default function UsersPage() {
     error,
     refetch,
     isFetching,
-  } = useUsers();
+  } = useUsers(isAdmin);
 
   const createUser = useCreateUser();
   const updateUserStatus = useUpdateUserStatus();
@@ -154,6 +161,43 @@ export default function UsersPage() {
         "Unable to update user role. Please check your permissions and try again.",
       );
     }
+  }
+
+  // Wait until authentication has been resolved.
+  if (isAuthLoading) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <p className="text-sm text-gray-500">
+          Checking permissions...
+        </p>
+      </div>
+    );
+  }
+
+  // Only Admin users can access User Management.
+  if (!isAdmin) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <div className="w-full max-w-md rounded-2xl border border-gray-200 bg-white p-8 text-center shadow-sm">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-red-50">
+            <ShieldAlert size={28} className="text-red-600" />
+          </div>
+
+          <h1 className="mt-5 text-xl font-bold text-gray-900">
+            Access Denied
+          </h1>
+
+          <p className="mt-2 text-sm leading-6 text-gray-500">
+            You do not have permission to access User Management.
+            Please contact your administrator if you need access.
+          </p>
+
+          <p className="mt-5 text-xs font-medium text-gray-400">
+            Error 403 · Forbidden
+          </p>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -326,38 +370,26 @@ export default function UsersPage() {
             <tbody className="divide-y divide-gray-100">
               {isLoading ? (
                 <tr>
-                  <td
-                    colSpan={4}
-                    className="px-6 py-12 text-center text-sm text-gray-500"
-                  >
+                  <td colSpan={4} className="px-6 py-12 text-center text-sm text-gray-500">
                     Loading users...
                   </td>
                 </tr>
               ) : isError ? (
                 <tr>
-                  <td
-                    colSpan={4}
-                    className="px-6 py-12 text-center text-sm text-red-600"
-                  >
+                  <td colSpan={4} className="px-6 py-12 text-center text-sm text-red-600">
                     Unable to load users.{" "}
                     {error instanceof Error ? error.message : ""}
                   </td>
                 </tr>
               ) : filteredUsers.length === 0 ? (
                 <tr>
-                  <td
-                    colSpan={4}
-                    className="px-6 py-12 text-center text-sm text-gray-500"
-                  >
+                  <td colSpan={4} className="px-6 py-12 text-center text-sm text-gray-500">
                     No users found matching your filters.
                   </td>
                 </tr>
               ) : (
                 filteredUsers.map((user) => (
-                  <tr
-                    key={user.id}
-                    className="transition-colors hover:bg-gray-50"
-                  >
+                  <tr key={user.id} className="transition-colors hover:bg-gray-50">
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-3">
                         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-green-50 text-sm font-semibold text-[#14532D]">
@@ -373,7 +405,6 @@ export default function UsersPage() {
                           <p className="text-sm font-semibold text-gray-900">
                             {user.full_name}
                           </p>
-
                           <p className="mt-1 text-xs text-gray-500">
                             {user.email}
                           </p>
@@ -404,27 +435,21 @@ export default function UsersPage() {
                     </td>
 
                     <td className="px-6 py-4">
-                      <span
-                        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${
-                          user.is_active
-                            ? "bg-green-50 text-green-700"
-                            : "bg-red-50 text-red-700"
-                        }`}
-                      >
-                        <span
-                          className={`h-1.5 w-1.5 rounded-full ${
-                            user.is_active ? "bg-green-600" : "bg-red-600"
-                          }`}
-                        />
+                      <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${
+                        user.is_active
+                          ? "bg-green-50 text-green-700"
+                          : "bg-red-50 text-red-700"
+                      }`}>
+                        <span className={`h-1.5 w-1.5 rounded-full ${
+                          user.is_active ? "bg-green-600" : "bg-red-600"
+                        }`} />
                         {user.is_active ? "Active" : "Inactive"}
                       </span>
                     </td>
 
                     <td className="px-6 py-4 text-right">
                       <button
-                        onClick={() =>
-                          handleStatusChange(user.id, user.is_active)
-                        }
+                        onClick={() => handleStatusChange(user.id, user.is_active)}
                         disabled={updateUserStatus.isPending}
                         className={`rounded-lg border px-3 py-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                           user.is_active
@@ -458,7 +483,6 @@ export default function UsersPage() {
                 <h2 className="text-lg font-semibold text-gray-900">
                   Create New User
                 </h2>
-
                 <p className="mt-1 text-xs text-gray-500">
                   Add a new member to your workspace.
                 </p>
@@ -485,16 +509,13 @@ export default function UsersPage() {
                 <label className="mb-2 block text-sm font-medium text-gray-700">
                   Full Name
                 </label>
-
                 <input
                   required
                   minLength={2}
                   maxLength={150}
                   type="text"
                   value={form.full_name}
-                  onChange={(event) =>
-                    setForm({ ...form, full_name: event.target.value })
-                  }
+                  onChange={(event) => setForm({ ...form, full_name: event.target.value })}
                   placeholder="Enter full name"
                   className="w-full rounded-lg border border-gray-200 px-4 py-2.5 text-sm outline-none focus:border-[#14532D] focus:ring-2 focus:ring-green-100"
                 />
@@ -504,14 +525,11 @@ export default function UsersPage() {
                 <label className="mb-2 block text-sm font-medium text-gray-700">
                   Email Address
                 </label>
-
                 <input
                   required
                   type="email"
                   value={form.email}
-                  onChange={(event) =>
-                    setForm({ ...form, email: event.target.value })
-                  }
+                  onChange={(event) => setForm({ ...form, email: event.target.value })}
                   placeholder="name@example.com"
                   className="w-full rounded-lg border border-gray-200 px-4 py-2.5 text-sm outline-none focus:border-[#14532D] focus:ring-2 focus:ring-green-100"
                 />
@@ -521,16 +539,13 @@ export default function UsersPage() {
                 <label className="mb-2 block text-sm font-medium text-gray-700">
                   Temporary Password
                 </label>
-
                 <input
                   required
                   minLength={8}
                   maxLength={128}
                   type="password"
                   value={form.password}
-                  onChange={(event) =>
-                    setForm({ ...form, password: event.target.value })
-                  }
+                  onChange={(event) => setForm({ ...form, password: event.target.value })}
                   placeholder="Minimum 8 characters"
                   className="w-full rounded-lg border border-gray-200 px-4 py-2.5 text-sm outline-none focus:border-[#14532D] focus:ring-2 focus:ring-green-100"
                 />
@@ -540,15 +555,12 @@ export default function UsersPage() {
                 <label className="mb-2 block text-sm font-medium text-gray-700">
                   Workspace Role
                 </label>
-
                 <select
                   value={form.role}
-                  onChange={(event) =>
-                    setForm({
-                      ...form,
-                      role: event.target.value as UserCreate["role"],
-                    })
-                  }
+                  onChange={(event) => setForm({
+                    ...form,
+                    role: event.target.value as UserCreate["role"],
+                  })}
                   className="w-full rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-[#14532D] focus:ring-2 focus:ring-green-100"
                 >
                   {roles.map((role) => (

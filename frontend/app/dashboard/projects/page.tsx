@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
@@ -16,23 +15,32 @@ import {
   Search,
   Users,
   X,
+  UserPlus,
+  UserMinus,
+  Mail,
+  ShieldCheck,
 } from "lucide-react";
 
 import { useCurrentUser } from "@/components/hooks/use-current-user";
-import { useUsers } from "@/components/hooks/use-users";
+import { useProjectManagers } from "@/components/hooks/use-users";
 import { useTeams } from "@/components/hooks/use-teams";
-import { useProjects } from "@/components/hooks/use-projects";
+import {
+  useProjects,
+  useProjectMembers,
+} from "@/components/hooks/use-projects";
+import { useTeamMembers } from "@/components/hooks/use-team-members";
+
 import {
   useCreateProject,
   useUpdateProject,
   useArchiveProject,
+  useAddProjectMember,
+  useRemoveProjectMember,
 } from "@/components/hooks/use-project-mutations";
 
-import type {
-  Project,
-  ProjectCreate,
-  ProjectUpdate,
-} from "@/lib/api/projects";
+import type { Project, ProjectCreate, ProjectUpdate } from "@/lib/api/projects";
+
+import type { TeamMember } from "@/lib/api/teams";
 
 const PROJECT_STATUSES = [
   "Planning",
@@ -113,12 +121,27 @@ function getStatusClasses(status: string): string {
   }
 }
 
+function getRoleClasses(role: string): string {
+  switch (role) {
+    case "Developer":
+      return "bg-blue-50 text-blue-700";
+    case "Tester":
+      return "bg-purple-50 text-purple-700";
+    default:
+      return "bg-gray-100 text-gray-700";
+  }
+}
+
 export default function ProjectsPage() {
   const { data: currentUser, isLoading: userLoading } = useCurrentUser();
 
   const isAdmin = currentUser?.role === "Admin";
   const isProjectManager = currentUser?.role === "Project Manager";
+  const isDeveloper = currentUser?.role === "Developer";
+  const isTester = currentUser?.role === "Tester";
+
   const canManageProjects = isAdmin || isProjectManager;
+  const canViewProjects = canManageProjects || isDeveloper || isTester;
 
   const {
     data: projects = [],
@@ -129,18 +152,41 @@ export default function ProjectsPage() {
   } = useProjects();
 
   const {
-    data: users = [],
-    isLoading: usersLoading,
-  } = useUsers(canManageProjects);
+    data: projectManagers = [],
+    isLoading: projectManagersLoading,
+    isError: projectManagersError,
+    error: projectManagersErrorObject,
+  } = useProjectManagers(canManageProjects);
 
-  const {
-    data: teams = [],
-    isLoading: teamsLoading,
-  } = useTeams();
+  const { data: teams = [], isLoading: teamsLoading } = useTeams();
 
   const createProject = useCreateProject();
   const updateProject = useUpdateProject();
   const archiveProject = useArchiveProject();
+
+  const addProjectMember = useAddProjectMember();
+  const removeProjectMember = useRemoveProjectMember();
+
+  const [managingProject, setManagingProject] = useState<Project | null>(null);
+
+  const {
+    data: projectMembers = [],
+    isLoading: projectMembersLoading,
+    isError: projectMembersError,
+    error: projectMembersErrorObject,
+    refetch: refetchProjectMembers,
+  } = useProjectMembers(managingProject?.id ?? 0);
+
+  const {
+    data: teamMembers = [],
+    isLoading: teamMembersLoading,
+    isError: teamMembersError,
+    error: teamMembersErrorObject,
+  } = useTeamMembers(managingProject?.team_id ?? 0);
+
+  const [memberActionError, setMemberActionError] = useState("");
+  const [memberActionSuccess, setMemberActionSuccess] = useState("");
+  const [selectedMemberId, setSelectedMemberId] = useState("");
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
@@ -150,14 +196,35 @@ export default function ProjectsPage() {
   const [formError, setFormError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
-  const projectManagers = useMemo(
-    () =>
-      users.filter(
-        (user) =>
-          user.role === "Project Manager" && user.is_active,
-      ),
-    [users],
+  // Resolve the currently selected team.
+  const selectedTeam = useMemo(
+    () => teams.find((team) => String(team.id) === form.team_id),
+    [teams, form.team_id],
   );
+
+  const selectedTeamHasProjectManager =
+    selectedTeam?.project_manager_id != null;
+
+  // Only active project memberships are displayed as current members.
+  const activeProjectMembers = useMemo(
+    () => projectMembers.filter((member) => member.left_at === null),
+    [projectMembers],
+  );
+
+  // Only active team members with Developer or Tester roles
+  // can be assigned to a project.
+  const eligibleMembers = useMemo(() => {
+    const assignedUserIds = new Set(
+      activeProjectMembers.map((member) => member.user_id),
+    );
+
+    return teamMembers.filter(
+      (member: TeamMember) =>
+        (member.role === "Developer" || member.role === "Tester") &&
+        member.left_at === null &&
+        !assignedUserIds.has(member.user_id),
+    );
+  }, [teamMembers, activeProjectMembers]);
 
   const filteredProjects = useMemo(() => {
     const normalizedSearch = search.trim().toLowerCase();
@@ -180,13 +247,17 @@ export default function ProjectsPage() {
     () => ({
       total: projects.length,
       active: projects.filter((project) => project.status === "Active").length,
-      planning: projects.filter((project) => project.status === "Planning").length,
-      completed: projects.filter((project) => project.status === "Completed").length,
+      planning: projects.filter((project) => project.status === "Planning")
+        .length,
+      completed: projects.filter((project) => project.status === "Completed")
+        .length,
     }),
     [projects],
   );
 
   function openCreateModal() {
+    if (!canManageProjects) return;
+
     setEditingProject(null);
     setForm(initialForm);
     setFormError("");
@@ -195,7 +266,10 @@ export default function ProjectsPage() {
   }
 
   function openEditModal(project: Project) {
+    if (!canManageProjects) return;
+
     setEditingProject(project);
+
     setForm({
       name: project.name,
       key: project.key,
@@ -209,6 +283,7 @@ export default function ProjectsPage() {
         : "Planning",
       visibility: project.visibility || "Private",
     });
+
     setFormError("");
     setSuccessMessage("");
     setShowModal(true);
@@ -233,8 +308,91 @@ export default function ProjectsPage() {
     }));
   }
 
+  // A team's designated Project Manager is automatically selected.
+  function handleTeamChange(teamId: string) {
+    const selected = teams.find((team) => String(team.id) === teamId);
+
+    setForm((previous) => ({
+      ...previous,
+      team_id: teamId,
+      project_manager_id: selected?.project_manager_id
+        ? String(selected.project_manager_id)
+        : "",
+    }));
+
+    setFormError("");
+  }
+
+  function openManageMembers(project: Project) {
+    if (!canManageProjects) return;
+
+    setManagingProject(project);
+    setMemberActionError("");
+    setMemberActionSuccess("");
+    setSelectedMemberId("");
+  }
+
+  function closeManageMembers() {
+    if (addProjectMember.isPending || removeProjectMember.isPending) return;
+
+    setManagingProject(null);
+    setMemberActionError("");
+    setMemberActionSuccess("");
+    setSelectedMemberId("");
+  }
+
+  async function handleAddMember() {
+    if (!managingProject || !canManageProjects || !selectedMemberId) return;
+
+    setMemberActionError("");
+    setMemberActionSuccess("");
+
+    try {
+      await addProjectMember.mutateAsync({
+        projectId: managingProject.id,
+        data: {
+          user_id: Number(selectedMemberId),
+        },
+      });
+
+      setMemberActionSuccess("Member added to the project successfully.");
+      setSelectedMemberId("");
+    } catch (error) {
+      setMemberActionError(getErrorMessage(error));
+    }
+  }
+
+  async function handleRemoveMember(userId: number, memberName: string) {
+    if (!managingProject || !canManageProjects) return;
+
+    const confirmed = window.confirm(
+      `Are you sure you want to remove ${memberName} from "${managingProject.name}"?`,
+    );
+
+    if (!confirmed) return;
+
+    setMemberActionError("");
+    setMemberActionSuccess("");
+
+    try {
+      await removeProjectMember.mutateAsync({
+        projectId: managingProject.id,
+        userId,
+      });
+
+      setMemberActionSuccess(
+        `${memberName} was removed from the project successfully.`,
+      );
+    } catch (error) {
+      setMemberActionError(getErrorMessage(error));
+    }
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
+    if (!canManageProjects) return;
+
     setFormError("");
     setSuccessMessage("");
 
@@ -243,16 +401,26 @@ export default function ProjectsPage() {
       return;
     }
 
-    if (!form.project_manager_id || !form.team_id) {
-      setFormError("Please select a Project Manager and a Team.");
+    if (!form.team_id) {
+      setFormError("Please select a Team.");
       return;
     }
 
-    if (
-      form.start_date &&
-      form.end_date &&
-      form.end_date < form.start_date
-    ) {
+    if (!selectedTeam || !selectedTeam.project_manager_id) {
+      setFormError(
+        "The selected team does not have a designated Project Manager. Please ask an Admin to assign one.",
+      );
+      return;
+    }
+
+    if (Number(form.project_manager_id) !== selectedTeam.project_manager_id) {
+      setFormError(
+        "The Project Manager does not match the selected team's designated Project Manager. Please select the team again.",
+      );
+      return;
+    }
+
+    if (form.start_date && form.end_date && form.end_date < form.start_date) {
       setFormError("End date cannot be earlier than start date.");
       return;
     }
@@ -261,7 +429,7 @@ export default function ProjectsPage() {
       name: form.name.trim(),
       key: form.key.trim().toUpperCase(),
       description: form.description.trim() || null,
-      project_manager_id: Number(form.project_manager_id),
+      project_manager_id: selectedTeam.project_manager_id,
       team_id: Number(form.team_id),
       start_date: form.start_date || null,
       end_date: form.end_date || null,
@@ -272,10 +440,12 @@ export default function ProjectsPage() {
     try {
       if (editingProject) {
         const updatePayload: ProjectUpdate = payload;
+
         await updateProject.mutateAsync({
           projectId: editingProject.id,
           data: updatePayload,
         });
+
         setSuccessMessage("Project updated successfully.");
       } else {
         await createProject.mutateAsync(payload);
@@ -291,6 +461,8 @@ export default function ProjectsPage() {
   }
 
   async function handleArchive(project: Project) {
+    if (!canManageProjects) return;
+
     const confirmed = window.confirm(
       `Are you sure you want to archive "${project.name}"?`,
     );
@@ -312,11 +484,13 @@ export default function ProjectsPage() {
       <div className="min-h-screen bg-[#FAFCFA] p-6 md:p-8">
         <div className="mx-auto max-w-7xl animate-pulse space-y-6">
           <div className="h-9 w-56 rounded-lg bg-gray-200" />
+
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {[1, 2, 3, 4].map((item) => (
               <div key={item} className="h-28 rounded-xl bg-gray-200" />
             ))}
           </div>
+
           <div className="h-16 rounded-xl bg-gray-200" />
           <div className="h-64 rounded-xl bg-gray-200" />
         </div>
@@ -324,16 +498,16 @@ export default function ProjectsPage() {
     );
   }
 
-  if (!canManageProjects) {
+  if (!canViewProjects) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#FAFCFA] p-6">
         <div className="max-w-md rounded-2xl border border-gray-200 bg-white p-8 text-center shadow-sm">
           <CircleAlert className="mx-auto mb-4 text-amber-600" size={38} />
-          <h2 className="text-xl font-bold text-gray-900">
-            Access restricted
-          </h2>
+
+          <h2 className="text-xl font-bold text-gray-900">Access restricted</h2>
+
           <p className="mt-2 text-sm text-gray-500">
-            Project Management is available to Admins and Project Managers.
+            You do not have permission to access projects.
           </p>
         </div>
       </div>
@@ -348,9 +522,11 @@ export default function ProjectsPage() {
             <CircleAlert size={22} />
             <h2 className="font-semibold">Unable to load projects</h2>
           </div>
+
           <p className="mt-2 text-sm text-gray-600">
             {getErrorMessage(projectsErrorObject)}
           </p>
+
           <button
             onClick={() => refetchProjects()}
             className="mt-4 rounded-lg bg-[#14532D] px-4 py-2 text-sm font-semibold text-white hover:bg-green-800"
@@ -374,21 +550,27 @@ export default function ProjectsPage() {
               <span>/</span>
               <span className="font-medium text-[#14532D]">Projects</span>
             </div>
+
             <h1 className="mt-2 text-3xl font-bold tracking-tight text-gray-900">
-              Project Directory
+              {canManageProjects ? "Project Directory" : "My Projects"}
             </h1>
+
             <p className="mt-1 text-sm text-gray-500">
-              Create, organize, and manage your workspace projects.
+              {canManageProjects
+                ? "Create, organize, and manage your workspace projects."
+                : "View the projects you have been assigned to."}
             </p>
           </div>
 
-          <button
-            onClick={openCreateModal}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#14532D] px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-green-800"
-          >
-            <Plus size={18} />
-            Create Project
-          </button>
+          {canManageProjects && (
+            <button
+              onClick={openCreateModal}
+              className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#14532D] px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-green-800"
+            >
+              <Plus size={18} />
+              Create Project
+            </button>
+          )}
         </div>
 
         {/* Notifications */}
@@ -396,6 +578,7 @@ export default function ProjectsPage() {
           <div className="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
             <CheckCircle2 size={18} />
             {successMessage}
+
             <button
               onClick={() => setSuccessMessage("")}
               className="ml-auto"
@@ -445,10 +628,12 @@ export default function ProjectsPage() {
                   <p className="text-sm font-medium text-gray-500">
                     {stat.label}
                   </p>
+
                   <div className={`rounded-lg p-2 ${stat.color}`}>
                     <Icon size={19} />
                   </div>
                 </div>
+
                 <p className="mt-3 text-3xl font-bold text-gray-900">
                   {stat.value}
                 </p>
@@ -464,6 +649,7 @@ export default function ProjectsPage() {
               size={18}
               className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
             />
+
             <input
               type="text"
               value={search}
@@ -480,12 +666,14 @@ export default function ProjectsPage() {
               className="w-full appearance-none rounded-lg border border-gray-200 bg-white px-4 py-2.5 pr-10 text-sm text-gray-700 outline-none focus:border-[#14532D]"
             >
               <option value="All">All statuses</option>
+
               {PROJECT_STATUSES.map((status) => (
                 <option key={status} value={status}>
                   {status}
                 </option>
               ))}
             </select>
+
             <ChevronDown
               size={16}
               className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-gray-400"
@@ -497,9 +685,12 @@ export default function ProjectsPage() {
         <section className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
           <div className="flex flex-col justify-between gap-2 border-b border-gray-100 px-5 py-4 sm:flex-row sm:items-center">
             <div>
-              <h2 className="font-semibold text-gray-900">All Projects</h2>
+              <h2 className="font-semibold text-gray-900">
+                {canManageProjects ? "All Projects" : "Assigned Projects"}
+              </h2>
+
               <p className="mt-0.5 text-xs text-gray-500">
-                Showing {filteredProjects.length} of {projects.length} active projects
+                Showing {filteredProjects.length} of {projects.length} projects
               </p>
             </div>
           </div>
@@ -509,17 +700,22 @@ export default function ProjectsPage() {
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-green-50 text-[#14532D]">
                 <FolderKanban size={27} />
               </div>
+
               <h3 className="mt-4 font-semibold text-gray-900">
                 {projects.length === 0
-                  ? "No projects yet"
+                  ? "No projects assigned yet"
                   : "No matching projects"}
               </h3>
+
               <p className="mx-auto mt-1 max-w-sm text-sm text-gray-500">
                 {projects.length === 0
-                  ? "Create your first project to get started."
+                  ? canManageProjects
+                    ? "Create your first project to get started."
+                    : "You will see projects here when a Project Manager adds you as a project member."
                   : "Try changing your search or status filter."}
               </p>
-              {projects.length === 0 && (
+
+              {projects.length === 0 && canManageProjects && (
                 <button
                   onClick={openCreateModal}
                   className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[#14532D] px-4 py-2.5 text-sm font-semibold text-white hover:bg-green-800"
@@ -532,12 +728,11 @@ export default function ProjectsPage() {
           ) : (
             <div className="divide-y divide-gray-100">
               {filteredProjects.map((project) => {
-                const manager = users.find(
+                const manager = projectManagers.find(
                   (user) => user.id === project.project_manager_id,
                 );
-                const team = teams.find(
-                  (item) => item.id === project.team_id,
-                );
+
+                const team = teams.find((item) => item.id === project.team_id);
 
                 return (
                   <div
@@ -554,9 +749,11 @@ export default function ProjectsPage() {
                           <h3 className="font-semibold text-gray-900">
                             {project.name}
                           </h3>
+
                           <span className="rounded-md bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-600">
                             {project.key}
                           </span>
+
                           <span
                             className={`rounded-full px-2.5 py-1 text-xs font-semibold ${getStatusClasses(project.status)}`}
                           >
@@ -565,7 +762,8 @@ export default function ProjectsPage() {
                         </div>
 
                         <p className="mt-1 line-clamp-2 text-sm text-gray-500">
-                          {project.description || "No project description provided."}
+                          {project.description ||
+                            "No project description provided."}
                         </p>
 
                         <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs text-gray-500">
@@ -573,9 +771,13 @@ export default function ProjectsPage() {
                             <Users size={14} />
                             {team?.name || `Team #${project.team_id}`}
                           </span>
+
                           <span>
-                            Manager: {manager?.full_name || `User #${project.project_manager_id}`}
+                            Manager:{" "}
+                            {manager?.full_name ||
+                              `User #${project.project_manager_id}`}
                           </span>
+
                           <span className="inline-flex items-center gap-1.5">
                             <CalendarDays size={14} />
                             {formatDate(project.start_date)}
@@ -586,28 +788,39 @@ export default function ProjectsPage() {
                       </div>
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-2 lg:justify-end">
-                      <button
-                        onClick={() => openEditModal(project)}
-                        className="inline-flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 transition hover:border-[#14532D] hover:bg-green-50 hover:text-[#14532D]"
-                      >
-                        <Pencil size={15} />
-                        Edit
-                      </button>
+                    {/* Management controls */}
+                    {canManageProjects && (
+                      <div className="flex shrink-0 flex-wrap items-center gap-2 lg:justify-end">
+                        <button
+                          onClick={() => openManageMembers(project)}
+                          className="inline-flex items-center gap-2 rounded-lg border border-green-200 px-3 py-2 text-sm font-medium text-[#14532D] transition hover:bg-green-50"
+                        >
+                          <Users size={15} />
+                          Manage Members
+                        </button>
 
-                      <button
-                        onClick={() => handleArchive(project)}
-                        disabled={archiveProject.isPending}
-                        className="inline-flex items-center gap-2 rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        {archiveProject.isPending ? (
-                          <Loader2 size={15} className="animate-spin" />
-                        ) : (
-                          <Archive size={15} />
-                        )}
-                        Archive
-                      </button>
-                    </div>
+                        <button
+                          onClick={() => openEditModal(project)}
+                          className="inline-flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 transition hover:border-[#14532D] hover:bg-green-50 hover:text-[#14532D]"
+                        >
+                          <Pencil size={15} />
+                          Edit
+                        </button>
+
+                        <button
+                          onClick={() => handleArchive(project)}
+                          disabled={archiveProject.isPending}
+                          className="inline-flex items-center gap-2 rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {archiveProject.isPending ? (
+                            <Loader2 size={15} className="animate-spin" />
+                          ) : (
+                            <Archive size={15} />
+                          )}
+                          Archive
+                        </button>
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -615,8 +828,261 @@ export default function ProjectsPage() {
           )}
         </section>
 
+        {/* Manage Members modal */}
+        {canManageProjects && managingProject && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-black/40 p-4">
+            <div className="my-auto max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-xl">
+              <div className="sticky top-0 z-10 flex items-center justify-between border-b border-gray-100 bg-white px-6 py-5">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <Users className="text-[#14532D]" size={21} />
+                    <h2 className="text-xl font-bold text-gray-900">
+                      Manage Project Members
+                    </h2>
+                  </div>
+
+                  <p className="mt-1 text-sm text-gray-500">
+                    {managingProject.name} ({managingProject.key})
+                  </p>
+                </div>
+
+                <button
+                  onClick={closeManageMembers}
+                  disabled={
+                    addProjectMember.isPending || removeProjectMember.isPending
+                  }
+                  className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-700 disabled:opacity-50"
+                  aria-label="Close member management"
+                >
+                  <X size={20} />
+                </button>
+              </div>
+
+              <div className="space-y-6 p-6">
+                {/* Member notifications */}
+                {memberActionError && (
+                  <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                    <CircleAlert size={17} className="mt-0.5 shrink-0" />
+                    <span>{memberActionError}</span>
+                  </div>
+                )}
+
+                {memberActionSuccess && (
+                  <div className="flex items-start gap-2 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+                    <CheckCircle2 size={17} className="mt-0.5 shrink-0" />
+                    <span>{memberActionSuccess}</span>
+                  </div>
+                )}
+
+                {/* Current members */}
+                <section>
+                  <div className="mb-3 flex items-center justify-between">
+                    <div>
+                      <h3 className="font-semibold text-gray-900">
+                        Assigned Members
+                      </h3>
+                      <p className="mt-0.5 text-xs text-gray-500">
+                        People currently assigned to this project
+                      </p>
+                    </div>
+
+                    <span className="rounded-full bg-green-50 px-3 py-1 text-xs font-semibold text-[#14532D]">
+                      {activeProjectMembers.length} members
+                    </span>
+                  </div>
+
+                  {projectMembersLoading ? (
+                    <div className="flex items-center justify-center gap-2 rounded-xl border border-gray-200 py-10 text-sm text-gray-500">
+                      <Loader2 size={18} className="animate-spin" />
+                      Loading project members...
+                    </div>
+                  ) : projectMembersError ? (
+                    <div className="rounded-xl border border-red-200 bg-red-50 p-4">
+                      <p className="text-sm text-red-700">
+                        {getErrorMessage(projectMembersErrorObject)}
+                      </p>
+
+                      <button
+                        onClick={() => refetchProjectMembers()}
+                        className="mt-2 text-sm font-semibold text-red-800 underline"
+                      >
+                        Try again
+                      </button>
+                    </div>
+                  ) : activeProjectMembers.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-gray-300 px-5 py-8 text-center">
+                      <Users className="mx-auto text-gray-400" size={27} />
+
+                      <p className="mt-2 text-sm font-medium text-gray-700">
+                        No members assigned yet
+                      </p>
+
+                      <p className="mt-1 text-xs text-gray-500">
+                        Add Developers or Testers from the assigned team below.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-gray-100 rounded-xl border border-gray-200">
+                      {activeProjectMembers.map((member) => (
+                        <div
+                          key={member.id}
+                          className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div className="flex min-w-0 items-center gap-3">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-green-50 font-semibold text-[#14532D]">
+                              {(member.user_name || "U")
+                                .charAt(0)
+                                .toUpperCase()}
+                            </div>
+
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-semibold text-gray-900">
+                                {member.user_name || `User #${member.user_id}`}
+                              </p>
+
+                              <div className="mt-1 flex flex-wrap items-center gap-2">
+                                {member.email && (
+                                  <span className="inline-flex items-center gap-1 text-xs text-gray-500">
+                                    <Mail size={12} />
+                                    {member.email}
+                                  </span>
+                                )}
+
+                                {member.role && (
+                                  <span
+                                    className={`rounded-full px-2 py-0.5 text-xs font-medium ${getRoleClasses(member.role)}`}
+                                  >
+                                    {member.role}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          <button
+                            onClick={() =>
+                              handleRemoveMember(
+                                member.user_id,
+                                member.user_name || `User #${member.user_id}`,
+                              )
+                            }
+                            disabled={removeProjectMember.isPending}
+                            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {removeProjectMember.isPending ? (
+                              <Loader2 size={15} className="animate-spin" />
+                            ) : (
+                              <UserMinus size={15} />
+                            )}
+                            Remove
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+
+                {/* Add members */}
+                <section className="border-t border-gray-100 pt-5">
+                  <div className="mb-3">
+                    <h3 className="font-semibold text-gray-900">
+                      Add Team Members
+                    </h3>
+
+                    <p className="mt-0.5 text-xs text-gray-500">
+                      Only active Developers and Testers from this project's
+                      assigned team can be added.
+                    </p>
+                  </div>
+
+                  {teamMembersLoading ? (
+                    <div className="flex items-center gap-2 rounded-xl border border-gray-200 p-4 text-sm text-gray-500">
+                      <Loader2 size={17} className="animate-spin" />
+                      Loading team members...
+                    </div>
+                  ) : teamMembersError ? (
+                    <div className="rounded-xl border border-red-200 bg-red-50 p-4">
+                      <p className="text-sm text-red-700">
+                        {getErrorMessage(teamMembersErrorObject)}
+                      </p>
+                    </div>
+                  ) : eligibleMembers.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-gray-300 px-5 py-7 text-center">
+                      <ShieldCheck
+                        className="mx-auto text-gray-400"
+                        size={25}
+                      />
+
+                      <p className="mt-2 text-sm font-medium text-gray-700">
+                        No eligible members available
+                      </p>
+
+                      <p className="mt-1 text-xs text-gray-500">
+                        All active Developers and Testers from this team may
+                        already be assigned, or the team has no eligible
+                        members.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col gap-3 sm:flex-row">
+                      <select
+                        value={selectedMemberId}
+                        onChange={(event) =>
+                          setSelectedMemberId(event.target.value)
+                        }
+                        disabled={
+                          addProjectMember.isPending || projectMembersLoading
+                        }
+                        className="min-w-0 flex-1 rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#14532D] disabled:bg-gray-100"
+                      >
+                        <option value="">Select a team member</option>
+
+                        {eligibleMembers.map((member) => (
+                          <option key={member.user_id} value={member.user_id}>
+                            {member.user_name} — {member.role}
+                          </option>
+                        ))}
+                      </select>
+
+                      <button
+                        onClick={handleAddMember}
+                        disabled={
+                          !selectedMemberId ||
+                          addProjectMember.isPending ||
+                          projectMembersLoading
+                        }
+                        className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[#14532D] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {addProjectMember.isPending ? (
+                          <Loader2 size={16} className="animate-spin" />
+                        ) : (
+                          <UserPlus size={16} />
+                        )}
+                        Add Member
+                      </button>
+                    </div>
+                  )}
+                </section>
+
+                <div className="flex justify-end border-t border-gray-100 pt-4">
+                  <button
+                    onClick={closeManageMembers}
+                    disabled={
+                      addProjectMember.isPending ||
+                      removeProjectMember.isPending
+                    }
+                    className="rounded-lg border border-gray-200 px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Create / Edit modal */}
-        {showModal && (
+        {canManageProjects && showModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/40 p-4">
             <div className="my-auto w-full max-w-2xl rounded-2xl bg-white shadow-xl">
               <div className="flex items-center justify-between border-b border-gray-100 px-6 py-5">
@@ -624,12 +1090,14 @@ export default function ProjectsPage() {
                   <h2 className="text-xl font-bold text-gray-900">
                     {editingProject ? "Edit Project" : "Create Project"}
                   </h2>
+
                   <p className="mt-1 text-sm text-gray-500">
                     {editingProject
                       ? "Update the project details below."
                       : "Enter the details to create a new project."}
                   </p>
                 </div>
+
                 <button
                   onClick={closeModal}
                   disabled={createProject.isPending || updateProject.isPending}
@@ -649,10 +1117,12 @@ export default function ProjectsPage() {
                 )}
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  {/* Project Name */}
                   <div className="sm:col-span-2">
                     <label className="mb-1.5 block text-sm font-medium text-gray-700">
                       Project Name *
                     </label>
+
                     <input
                       required
                       maxLength={150}
@@ -665,10 +1135,12 @@ export default function ProjectsPage() {
                     />
                   </div>
 
+                  {/* Project Key */}
                   <div>
                     <label className="mb-1.5 block text-sm font-medium text-gray-700">
                       Project Key *
                     </label>
+
                     <input
                       required
                       minLength={2}
@@ -685,14 +1157,19 @@ export default function ProjectsPage() {
                     />
                   </div>
 
+                  {/* Status */}
                   <div>
                     <label className="mb-1.5 block text-sm font-medium text-gray-700">
                       Status
                     </label>
+
                     <select
                       value={form.status}
                       onChange={(event) =>
-                        updateForm("status", event.target.value as ProjectStatus)
+                        updateForm(
+                          "status",
+                          event.target.value as ProjectStatus,
+                        )
                       }
                       className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#14532D]"
                     >
@@ -704,57 +1181,90 @@ export default function ProjectsPage() {
                     </select>
                   </div>
 
+                  {/* Project Manager: automatically assigned from Team */}
                   <div>
                     <label className="mb-1.5 block text-sm font-medium text-gray-700">
                       Project Manager *
                     </label>
-                    <select
-                      required
-                      value={form.project_manager_id}
-                      onChange={(event) =>
-                        updateForm("project_manager_id", event.target.value)
+
+                    <input
+                      type="text"
+                      readOnly
+                      value={
+                        projectManagers.find(
+                          (manager) =>
+                            String(manager.id) === form.project_manager_id,
+                        )?.full_name || ""
                       }
-                      disabled={usersLoading}
-                      className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#14532D] disabled:bg-gray-100"
-                    >
-                      <option value="">
-                        {usersLoading ? "Loading users..." : "Select manager"}
-                      </option>
-                      {projectManagers.map((manager) => (
-                        <option key={manager.id} value={manager.id}>
-                          {manager.full_name} ({manager.email})
-                        </option>
-                      ))}
-                    </select>
-                    {!usersLoading && projectManagers.length === 0 && (
-                      <p className="mt-1 text-xs text-amber-700">
-                        No active Project Managers are available.
+                      placeholder={
+                        teamsLoading
+                          ? "Loading team information..."
+                          : "Select a team first"
+                      }
+                      className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm text-gray-700 outline-none"
+                    />
+
+                    {!form.team_id && (
+                      <p className="mt-1 text-xs text-gray-500">
+                        Select a team to automatically assign its designated
+                        Project Manager.
+                      </p>
+                    )}
+
+                    {form.team_id && !selectedTeamHasProjectManager && (
+                      <p className="mt-1 text-xs text-red-600">
+                        This team does not have a designated Project Manager.
+                        Ask an Admin to assign one before creating a project.
+                      </p>
+                    )}
+
+                    {selectedTeamHasProjectManager &&
+                      !projectManagersLoading &&
+                      !projectManagersError &&
+                      !projectManagers.some(
+                        (manager) =>
+                          manager.id === selectedTeam?.project_manager_id,
+                      ) && (
+                        <p className="mt-1 text-xs text-red-600">
+                          The designated Project Manager could not be loaded.
+                          Please refresh and try again.
+                        </p>
+                      )}
+
+                    {projectManagersError && (
+                      <p className="mt-1 text-xs text-red-700">
+                        {getErrorMessage(projectManagersErrorObject)}
                       </p>
                     )}
                   </div>
 
+                  {/* Team */}
                   <div>
                     <label className="mb-1.5 block text-sm font-medium text-gray-700">
                       Team *
                     </label>
+
                     <select
                       required
                       value={form.team_id}
-                      onChange={(event) =>
-                        updateForm("team_id", event.target.value)
-                      }
+                      onChange={(event) => handleTeamChange(event.target.value)}
                       disabled={teamsLoading}
                       className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#14532D] disabled:bg-gray-100"
                     >
                       <option value="">
                         {teamsLoading ? "Loading teams..." : "Select team"}
                       </option>
+
                       {teams.map((team) => (
                         <option key={team.id} value={team.id}>
                           {team.name}
+                          {team.project_manager_id
+                            ? ""
+                            : " (No Project Manager assigned)"}
                         </option>
                       ))}
                     </select>
+
                     {!teamsLoading && teams.length === 0 && (
                       <p className="mt-1 text-xs text-amber-700">
                         No teams are available. Create a team first.
@@ -762,10 +1272,12 @@ export default function ProjectsPage() {
                     )}
                   </div>
 
+                  {/* Start Date */}
                   <div>
                     <label className="mb-1.5 block text-sm font-medium text-gray-700">
                       Start Date
                     </label>
+
                     <input
                       type="date"
                       value={form.start_date}
@@ -776,10 +1288,12 @@ export default function ProjectsPage() {
                     />
                   </div>
 
+                  {/* End Date */}
                   <div>
                     <label className="mb-1.5 block text-sm font-medium text-gray-700">
                       End Date
                     </label>
+
                     <input
                       type="date"
                       min={form.start_date || undefined}
@@ -791,10 +1305,12 @@ export default function ProjectsPage() {
                     />
                   </div>
 
+                  {/* Visibility */}
                   <div>
                     <label className="mb-1.5 block text-sm font-medium text-gray-700">
                       Visibility
                     </label>
+
                     <select
                       value={form.visibility}
                       onChange={(event) =>
@@ -807,10 +1323,12 @@ export default function ProjectsPage() {
                     </select>
                   </div>
 
+                  {/* Description */}
                   <div className="sm:col-span-2">
                     <label className="mb-1.5 block text-sm font-medium text-gray-700">
                       Description
                     </label>
+
                     <textarea
                       rows={3}
                       maxLength={5000}
@@ -821,28 +1339,37 @@ export default function ProjectsPage() {
                       placeholder="Describe the purpose and scope of this project..."
                       className="w-full resize-y rounded-lg border border-gray-200 px-3 py-2.5 text-sm outline-none focus:border-[#14532D] focus:ring-2 focus:ring-green-100"
                     />
+
                     <p className="mt-1 text-right text-xs text-gray-400">
                       {form.description.length}/5000
                     </p>
                   </div>
                 </div>
 
+                {/* Form actions */}
                 <div className="flex flex-col-reverse gap-3 border-t border-gray-100 pt-5 sm:flex-row sm:justify-end">
                   <button
                     type="button"
                     onClick={closeModal}
-                    disabled={createProject.isPending || updateProject.isPending}
+                    disabled={
+                      createProject.isPending || updateProject.isPending
+                    }
                     className="rounded-lg border border-gray-200 px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
                   >
                     Cancel
                   </button>
+
                   <button
                     type="submit"
                     disabled={
                       createProject.isPending ||
                       updateProject.isPending ||
-                      usersLoading ||
-                      teamsLoading
+                      projectManagersLoading ||
+                      projectManagersError ||
+                      teamsLoading ||
+                      !form.team_id ||
+                      !selectedTeamHasProjectManager ||
+                      !form.project_manager_id
                     }
                     className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#14532D] px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-60"
                   >

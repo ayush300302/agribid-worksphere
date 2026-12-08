@@ -38,6 +38,12 @@ class Team(Base):
         nullable=True,
     )
 
+    project_manager_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
@@ -59,6 +65,11 @@ class Team(Base):
     team_lead = relationship(
         "User",
         foreign_keys=[team_lead_id],
+    )
+
+    project_manager = relationship(
+        "User",
+        foreign_keys=[project_manager_id],
     )
 
     projects = relationship(

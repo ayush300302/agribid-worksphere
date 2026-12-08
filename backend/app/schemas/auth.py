@@ -1,21 +1,49 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import (
+    BaseModel,
+    EmailStr,
+    Field,
+    field_validator,
+)
 
 
-# Public registration request
+# ==========================================
+# Public Registration Request
+# ==========================================
+
 class UserRegister(BaseModel):
-    full_name: str = Field(min_length=2, max_length=150)
+    full_name: str = Field(
+        min_length=2,
+        max_length=150,
+    )
+
     email: EmailStr
-    password: str = Field(min_length=8, max_length=128)
+
+    password: str = Field(
+        min_length=8,
+        max_length=128,
+    )
 
 
-# Admin user creation request
+# ==========================================
+# Admin User Creation Request
+# ==========================================
+
 class UserCreate(BaseModel):
-    full_name: str = Field(min_length=2, max_length=150)
+    full_name: str = Field(
+        min_length=2,
+        max_length=150,
+    )
+
     email: EmailStr
-    password: str = Field(min_length=8, max_length=128)
+
+    password: str = Field(
+        min_length=8,
+        max_length=128,
+    )
+
     role: Literal[
         "Admin",
         "Project Manager",
@@ -24,12 +52,18 @@ class UserCreate(BaseModel):
     ]
 
 
-# Admin user status update
+# ==========================================
+# User Status Update
+# ==========================================
+
 class UserStatusUpdate(BaseModel):
     is_active: bool
 
 
-# Admin user role update
+# ==========================================
+# User Role Update
+# ==========================================
+
 class UserRoleUpdate(BaseModel):
     role: Literal[
         "Admin",
@@ -39,25 +73,43 @@ class UserRoleUpdate(BaseModel):
     ]
 
 
-# Login request
+# ==========================================
+# Login Request
+# ==========================================
+
 class UserLogin(BaseModel):
     email: EmailStr
     password: str
 
 
-# User response
+# ==========================================
+# User Response
+# ==========================================
+
 class UserResponse(BaseModel):
     id: int
     full_name: str
     email: EmailStr
     role_id: int
+    role: str
     is_active: bool
 
+    @field_validator("role", mode="before")
+    @classmethod
+    def extract_role_name(cls, value):
+        if hasattr(value, "name"):
+            return value.name
+
+        return value
+
     model_config = {
-        "from_attributes": True
+        "from_attributes": True,
     }
 
 
-# Login response
+# ==========================================
+# Login Response
+# ==========================================
+
 class TokenResponse(BaseModel):
     message: str = "Login successful"

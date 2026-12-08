@@ -1,4 +1,3 @@
-
 import { apiClient } from "./client";
 
 export interface User {
@@ -26,9 +25,15 @@ export interface UserRoleUpdate {
 }
 
 export const usersApi = {
-  // Get all users
+  // Get all users (Admin only)
   getUsers: async (): Promise<User[]> => {
     const response = await apiClient.get<User[]>("/users/");
+    return response.data;
+  },
+
+  // Get active Project Managers (Admin and Project Manager)
+  getProjectManagers: async (): Promise<User[]> => {
+    const response = await apiClient.get<User[]>("/users/project-managers");
     return response.data;
   },
 
@@ -55,10 +60,7 @@ export const usersApi = {
     userId: number,
     data: UserRoleUpdate,
   ): Promise<User> => {
-    const response = await apiClient.patch<User>(
-      `/users/${userId}/role`,
-      data,
-    );
+    const response = await apiClient.patch<User>(`/users/${userId}/role`, data);
     return response.data;
   },
 };

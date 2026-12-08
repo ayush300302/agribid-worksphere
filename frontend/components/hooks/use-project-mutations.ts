@@ -113,9 +113,17 @@ export function useAddProjectMember() {
     }) => projectsApi.addProjectMember(projectId, data),
 
     onSuccess: async (member) => {
-      await queryClient.invalidateQueries({
-        queryKey: projectMembersQueryKey(member.project_id),
-      });
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: projectMembersQueryKey(member.project_id),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: PROJECTS_QUERY_KEY,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: projectDetailQueryKey(member.project_id),
+        }),
+      ]);
     },
   });
 }
@@ -134,9 +142,17 @@ export function useRemoveProjectMember() {
     }) => projectsApi.removeProjectMember(projectId, userId),
 
     onSuccess: async (member) => {
-      await queryClient.invalidateQueries({
-        queryKey: projectMembersQueryKey(member.project_id),
-      });
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: projectMembersQueryKey(member.project_id),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: PROJECTS_QUERY_KEY,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: projectDetailQueryKey(member.project_id),
+        }),
+      ]);
     },
   });
 }

@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -9,6 +8,8 @@ import {
   type TeamUpdate,
   type TeamMemberCreate,
   type TeamLeadUpdate,
+  type TeamPermissionCreate,
+  type TeamPermissionUpdate,
 } from "@/lib/api/teams";
 
 import { TEAMS_QUERY_KEY } from "./use-teams";
@@ -127,6 +128,66 @@ export function useArchiveTeam() {
     onSuccess: async () => {
       await queryClient.invalidateQueries({
         queryKey: TEAMS_QUERY_KEY,
+      });
+    },
+  });
+}
+
+// Grant team permission
+export function useGrantTeamPermission() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      teamId,
+      data,
+    }: {
+      teamId: number;
+      data: TeamPermissionCreate;
+    }) => teamsApi.grantTeamPermission(teamId, data),
+
+    onSuccess: async (_, variables) => {
+      await queryClient.invalidateQueries({
+        queryKey: ["teams", variables.teamId, "permissions"],
+      });
+    },
+  });
+}
+
+// Update team permission
+export function useUpdateTeamPermission() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      teamId,
+      userId,
+      data,
+    }: {
+      teamId: number;
+      userId: number;
+      data: TeamPermissionUpdate;
+    }) => teamsApi.updateTeamPermission(teamId, userId, data),
+
+    onSuccess: async (_, variables) => {
+      await queryClient.invalidateQueries({
+        queryKey: ["teams", variables.teamId, "permissions"],
+      });
+    },
+  });
+}
+
+// Revoke team permission
+export function useRevokeTeamPermission() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ teamId, userId }: { teamId: number; userId: number }) =>
+      teamsApi.revokeTeamPermission(teamId, userId),
+
+    onSuccess: async (_, variables) => {
+      await queryClient.invalidateQueries({
+        queryKey: ["teams", variables.teamId, "permissions"],
       });
     },
   });
