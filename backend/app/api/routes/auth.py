@@ -1,30 +1,117 @@
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
+from app.core.config import settings
+
 from app.models.user import User
+
 from app.schemas.auth import (
     UserRegister,
     UserLogin,
     UserResponse,
     TokenResponse,
 )
-from app.services.auth import register_user, login_user
+
+from app.services.auth import (
+    register_user,
+    login_user,
+    refresh_user_session,
+    logout_user,
+)
+
 from app.api.dependencies import get_current_user
 
 
-# Initialize Authentication Router
 router = APIRouter(
     prefix="/auth",
     tags=["Authentication"],
 )
 
 
-# User Registration
+# ==========================================
+# Cookie Configuration
+# ==========================================
+
+ACCESS_COOKIE_NAME = "access_token"
+REFRESH_COOKIE_NAME = "refresh_token"
+
+ACCESS_COOKIE_MAX_AGE = (
+    settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60
+)
+
+REFRESH_COOKIE_MAX_AGE = (
+    settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60
+)
+
+# Keep False for local HTTP development.
+# Enable True in production with HTTPS.
+SECURE_COOKIES = False
+
+
+# ==========================================
+# Set Authentication Cookies
+# ==========================================
+
+def set_auth_cookies(
+    response: Response,
+    access_token: str,
+    refresh_token: str,
+) -> None:
+
+    response.set_cookie(
+        key=ACCESS_COOKIE_NAME,
+        value=access_token,
+        httponly=True,
+        secure=SECURE_COOKIES,
+        samesite="lax",
+        max_age=ACCESS_COOKIE_MAX_AGE,
+        path="/",
+    )
+
+    response.set_cookie(
+        key=REFRESH_COOKIE_NAME,
+        value=refresh_token,
+        httponly=True,
+        secure=SECURE_COOKIES,
+        samesite="lax",
+        max_age=REFRESH_COOKIE_MAX_AGE,
+        path="/",
+    )
+
+
+# ==========================================
+# Clear Authentication Cookies
+# ==========================================
+
+def clear_auth_cookies(response: Response) -> None:
+
+    response.delete_cookie(
+        key=ACCESS_COOKIE_NAME,
+        path="/",
+        httponly=True,
+        secure=SECURE_COOKIES,
+        samesite="lax",
+    )
+
+    response.delete_cookie(
+        key=REFRESH_COOKIE_NAME,
+        path="/",
+        httponly=True,
+        secure=SECURE_COOKIES,
+        samesite="lax",
+    )
+
+
+# ==========================================
+# Register
+# ==========================================
+
 @router.post(
     "/register",
     response_model=UserResponse,
+    status_code=status.HTTP_201_CREATED,
 )
 def register(
     user_data: UserRegister,
@@ -33,7 +120,10 @@ def register(
     return register_user(db, user_data)
 
 
-# User Login
+# ==========================================
+# Login
+# ==========================================
+
 @router.post(
     "/login",
     response_model=TokenResponse,
@@ -43,24 +133,64 @@ def login(
     response: Response,
     db: Session = Depends(get_db),
 ):
-    token_data = login_user(db, user_data)
 
-    response.set_cookie(
-        key="access_token",
-        value=token_data["access_token"],
-        httponly=True,
-        secure=False,  # True in production with HTTPS
-        samesite="lax",
-        max_age=30 * 60,
-        path="/",
+    tokens = login_user(db, user_data)
+
+    set_auth_cookies(
+        response=response,
+        access_token=tokens["access_token"],
+        refresh_token=tokens["refresh_token"],
     )
 
     return TokenResponse(
-        message="Login successful",
+        message="Login successful"
     )
 
 
-# Get Current Authenticated User
+# ==========================================
+# Refresh Access Token
+# ==========================================
+
+@router.post(
+    "/refresh",
+    response_model=TokenResponse,
+)
+def refresh(
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+
+    refresh_token = request.cookies.get(
+        REFRESH_COOKIE_NAME
+    )
+
+    if not refresh_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Refresh token missing",
+        )
+
+    tokens = refresh_user_session(
+        db=db,
+        refresh_token=refresh_token,
+    )
+
+    set_auth_cookies(
+        response=response,
+        access_token=tokens["access_token"],
+        refresh_token=tokens["refresh_token"],
+    )
+
+    return TokenResponse(
+        message="Token refreshed successfully"
+    )
+
+
+# ==========================================
+# Current Authenticated User
+# ==========================================
+
 @router.get(
     "/me",
     response_model=UserResponse,
@@ -71,17 +201,31 @@ def get_me(
     return current_user
 
 
-# User Logout
-@router.post("/logout")
-def logout(response: Response):
-    response.delete_cookie(
-        key="access_token",
-        path="/",
-        httponly=True,
-        secure=False,  # True in production with HTTPS
-        samesite="lax",
+# ==========================================
+# Logout
+# ==========================================
+
+@router.post(
+    "/logout",
+    response_model=TokenResponse,
+)
+def logout(
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+
+    refresh_token = request.cookies.get(
+        REFRESH_COOKIE_NAME
     )
 
-    return {
-        "message": "Logout successful",
-    }
+    logout_user(
+        db=db,
+        refresh_token=refresh_token,
+    )
+
+    clear_auth_cookies(response)
+
+    return TokenResponse(
+        message="Logout successful"
+    )
