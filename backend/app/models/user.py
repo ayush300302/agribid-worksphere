@@ -4,8 +4,8 @@ from datetime import datetime
 from sqlalchemy import (
     String,
     Boolean,
-    ForeignKey,
     DateTime,
+    ForeignKey,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -55,20 +55,50 @@ class User(Base):
         nullable=False,
     )
 
+    # Role relationship
     role = relationship(
         "Role",
         back_populates="users",
     )
 
-    # Projects managed by this user
+    # Project relationships
     managed_projects = relationship(
         "Project",
-        foreign_keys="Project.project_manager_id",
         back_populates="manager",
     )
 
-    # Projects where this user is a member
     project_memberships = relationship(
         "ProjectMember",
         back_populates="user",
+    )
+
+    # Ticket relationships
+    reported_tickets = relationship(
+        "Ticket",
+        foreign_keys="Ticket.reporter_id",
+        back_populates="reporter",
+    )
+
+    assigned_tickets = relationship(
+        "Ticket",
+        foreign_keys="Ticket.assignee_id",
+        back_populates="assignee",
+    )
+
+    testing_tickets = relationship(
+        "Ticket",
+        foreign_keys="Ticket.tester_id",
+        back_populates="tester",
+    )
+
+    # Ticket comments
+    ticket_comments = relationship(
+        "TicketComment",
+        back_populates="user",
+    )
+
+    # Comment mentions
+    comment_mentions = relationship(
+        "TicketCommentMention",
+        back_populates="mentioned_user",
     )

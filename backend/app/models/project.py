@@ -96,3 +96,8 @@ class Project(Base):
         "ProjectMember",
         back_populates="project",
     )
+
+    tickets = relationship(
+        "Ticket",
+        back_populates="project",
+    )
