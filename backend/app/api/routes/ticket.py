@@ -10,6 +10,7 @@ from app.schemas.ticket import (
     TicketUpdate,
     TicketResponse,
     TicketListResponse,
+    TicketStatusHistoryListResponse,
 )
 
 from app.services.ticket import (
@@ -17,6 +18,7 @@ from app.services.ticket import (
     get_tickets,
     get_ticket,
     update_ticket,
+    get_ticket_status_history,
 )
 
 from app.api.dependencies import get_current_user
@@ -70,6 +72,26 @@ def get_tickets_endpoint(
         project_id=project_id,
         page=page,
         page_size=page_size,
+    )
+
+
+# ---------------------------------------------------------
+# GET TICKET STATUS HISTORY
+# ---------------------------------------------------------
+
+@router.get(
+    "/{ticket_id}/history/",
+    response_model=TicketStatusHistoryListResponse,
+)
+def get_ticket_status_history_endpoint(
+    ticket_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return get_ticket_status_history(
+        db=db,
+        ticket_id=ticket_id,
+        current_user=current_user,
     )
 
 

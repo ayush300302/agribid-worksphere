@@ -91,6 +91,18 @@ class User(Base):
         back_populates="tester",
     )
 
+    completed_tickets = relationship(
+        "Ticket",
+        foreign_keys="Ticket.completed_by_id",
+        back_populates="completed_by",
+    )
+
+    # Ticket status history
+    ticket_status_changes = relationship(
+        "TicketStatusHistory",
+        back_populates="changed_by",
+    )
+
     # Ticket comments
     ticket_comments = relationship(
         "TicketComment",
@@ -101,4 +113,10 @@ class User(Base):
     comment_mentions = relationship(
         "TicketCommentMention",
         back_populates="mentioned_user",
+    )
+
+    # Ticket attachments
+    uploaded_attachments = relationship(
+        "TicketAttachment",
+        back_populates="uploaded_by",
     )

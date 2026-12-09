@@ -81,6 +81,16 @@ class Ticket(Base):
         nullable=True,
     )
 
+    completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    completed_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id"),
+        nullable=True,
+    )
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
@@ -121,6 +131,13 @@ class Ticket(Base):
         back_populates="testing_tickets",
     )
 
+    # Completion relationship
+    completed_by = relationship(
+        "User",
+        foreign_keys=[completed_by_id],
+        back_populates="completed_tickets",
+    )
+
     # Parent and subtask relationships
     parent_ticket = relationship(
         "Ticket",
@@ -140,6 +157,21 @@ class Ticket(Base):
         "TicketComment",
         back_populates="ticket",
         cascade="all, delete-orphan",
+    )
+
+    # Ticket attachments
+    attachments = relationship(
+        "TicketAttachment",
+        back_populates="ticket",
+        cascade="all, delete-orphan",
+    )
+
+    # Ticket status history
+    status_history = relationship(
+        "TicketStatusHistory",
+        back_populates="ticket",
+        cascade="all, delete-orphan",
+        order_by="TicketStatusHistory.changed_at",
     )
 
     @property

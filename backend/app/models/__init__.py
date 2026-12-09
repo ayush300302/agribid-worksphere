@@ -10,3 +10,5 @@ from app.models.refresh_token import RefreshToken
 from app.models.ticket import Ticket
 from app.models.ticket_comment import TicketComment
 from app.models.ticket_comment_mention import TicketCommentMention
+from app.models.ticket_attachment import TicketAttachment
+from app.models.ticket_status_history import TicketStatusHistory

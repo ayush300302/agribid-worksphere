@@ -7,6 +7,7 @@ from app.api.routes import (
     teams,
     projects,
     ticket,
+    ticket_attachment,
 )
 
 from app.api.routes.ticket_comment import router as ticket_comment_router
@@ -31,3 +32,6 @@ api_router.include_router(ticket.router)
 
 # Ticket comments and replies
 api_router.include_router(ticket_comment_router)
+
+# Ticket attachments
+api_router.include_router(ticket_attachment.router)

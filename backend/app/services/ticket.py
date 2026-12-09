@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.models.ticket import Ticket
+from app.models.ticket_status_history import TicketStatusHistory
 from app.models.project import Project
 from app.models.project_member import ProjectMember
 from app.models.user import User
@@ -32,10 +33,12 @@ TICKET_STATUSES = {
     "Backlog",
     "To Do",
     "In Progress",
-    "Blocked",
     "In Review",
     "Testing",
     "Done",
+    "Blocked",
+    "Reopened",
+    "Cancelled",
 }
 
 TICKET_PRIORITIES = {
@@ -45,14 +48,28 @@ TICKET_PRIORITIES = {
     "Critical",
 }
 
+
+# ---------------------------------------------------------
+# STATUS TRANSITIONS
+# ---------------------------------------------------------
+
 DEVELOPER_TRANSITIONS = {
     "To Do": {"In Progress"},
     "In Progress": {"In Review", "Blocked"},
     "Blocked": {"In Progress"},
+    "Reopened": {"In Progress"},
+}
+
+# The owning Project Manager controls ticket readiness
+# and performs the review for their project.
+
+PROJECT_MANAGER_TRANSITIONS = {
+    "Backlog": {"To Do"},
+    "In Review": {"Testing", "In Progress"},
 }
 
 TESTER_TRANSITIONS = {
-    "Testing": {"Done", "Blocked"},
+    "Testing": {"Done", "In Progress", "Reopened", "Blocked"},
     "Blocked": {"Testing"},
 }
 
@@ -153,9 +170,6 @@ def authorize_ticket_access(
 ):
     project = get_project_or_404(db, ticket.project_id)
 
-    # Reuse the existing project-level access rules.
-    # Developers and Testers can access tickets in their
-    # actively assigned projects.
     authorize_project_access(
         db,
         project,
@@ -165,7 +179,10 @@ def authorize_ticket_access(
     return project
 
 
-def can_manage_tickets(current_user: User, project: Project) -> bool:
+def can_manage_tickets(
+    current_user: User,
+    project: Project,
+) -> bool:
     role = get_user_role(current_user)
 
     if role == "admin":
@@ -380,7 +397,9 @@ def get_tickets(
         )
 
     if project_id is not None:
-        query = query.where(Ticket.project_id == project_id)
+        query = query.where(
+            Ticket.project_id == project_id
+        )
 
     count_query = select(func.count()).select_from(
         query.order_by(None).subquery()
@@ -444,11 +463,11 @@ def validate_status_transition(
             set(),
         )
 
-        if new_status not in allowed:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Developer cannot perform this status transition",
-            )
+    elif role == "project manager":
+        allowed = PROJECT_MANAGER_TRANSITIONS.get(
+            current_status,
+            set(),
+        )
 
     elif role == "tester":
         allowed = TESTER_TRANSITIONS.get(
@@ -456,11 +475,14 @@ def validate_status_transition(
             set(),
         )
 
-        if new_status not in allowed:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Tester cannot perform this status transition",
-            )
+    else:
+        allowed = set()
+
+    if new_status not in allowed:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"{role.title()} cannot perform this status transition",
+        )
 
 
 # ---------------------------------------------------------
@@ -496,9 +518,25 @@ def update_ticket(
             detail="Tickets in archived projects cannot be updated",
         )
 
-    # Admin and the owning Project Manager can manage all
-    # ticket fields.
+    # -----------------------------------------------------
+    # ADMIN AND OWNING PROJECT MANAGER
+    # -----------------------------------------------------
+
     if can_manage_tickets(current_user, project):
+
+        if "status" in update_data:
+
+            if role == "admin":
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Only the owning Project Manager can review tickets",
+                )
+
+            validate_status_transition(
+                ticket.status,
+                update_data["status"],
+                role,
+            )
 
         if "title" in update_data and update_data["title"] is not None:
             update_data["title"] = update_data["title"].strip()
@@ -538,7 +576,10 @@ def update_ticket(
             current_ticket_id=ticket.id,
         )
 
-    # Developers can update only tickets assigned to them.
+    # -----------------------------------------------------
+    # DEVELOPER
+    # -----------------------------------------------------
+
     elif role == "developer":
 
         if ticket.assignee_id != current_user.id:
@@ -562,7 +603,10 @@ def update_ticket(
                 role,
             )
 
-    # Testers can update only tickets assigned to them for testing.
+    # -----------------------------------------------------
+    # TESTER
+    # -----------------------------------------------------
+
     elif role == "tester":
 
         if ticket.tester_id != current_user.id:
@@ -592,11 +636,42 @@ def update_ticket(
             detail="You do not have permission to update this ticket",
         )
 
+    # -----------------------------------------------------
+    # CAPTURE STATUS CHANGE
+    # -----------------------------------------------------
+
+    old_status = ticket.status
+
+    new_status = update_data.get("status")
+
+    status_changed = (
+        "status" in update_data
+        and new_status != old_status
+    )
+
+    # -----------------------------------------------------
+    # APPLY UPDATES
+    # -----------------------------------------------------
+
     for field, value in update_data.items():
         setattr(ticket, field, value)
 
     try:
+        # Create history only when the status actually changes.
+        if status_changed:
+            history = TicketStatusHistory(
+                ticket_id=ticket.id,
+                old_status=old_status,
+                new_status=new_status,
+                changed_by_id=current_user.id,
+            )
+
+            db.add(history)
+
+        # Ticket update and history record are committed
+        # together in one database transaction.
         db.commit()
+
         db.refresh(ticket)
 
         return ticket
@@ -614,3 +689,62 @@ def update_ticket(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Database error while updating ticket",
         )
+
+
+# ---------------------------------------------------------
+# GET TICKET STATUS HISTORY
+# ---------------------------------------------------------
+
+def get_ticket_status_history(
+    db: Session,
+    ticket_id: int,
+    current_user: User,
+):
+    ticket = get_ticket_or_404(
+        db,
+        ticket_id,
+    )
+
+    authorize_ticket_access(
+        db,
+        ticket,
+        current_user,
+    )
+
+    history_records = db.execute(
+        select(
+            TicketStatusHistory,
+            User.full_name,
+            User.email,
+        )
+        .join(
+            User,
+            TicketStatusHistory.changed_by_id == User.id,
+        )
+        .where(
+            TicketStatusHistory.ticket_id == ticket_id
+        )
+        .order_by(
+            TicketStatusHistory.changed_at.asc(),
+            TicketStatusHistory.id.asc(),
+        )
+    ).all()
+
+    items = []
+
+    for history, user_name, user_email in history_records:
+        items.append({
+            "id": history.id,
+            "ticket_id": history.ticket_id,
+            "old_status": history.old_status,
+            "new_status": history.new_status,
+            "changed_by_id": history.changed_by_id,
+            "changed_by_name": user_name,
+            "changed_by_email": user_email,
+            "changed_at": history.changed_at,
+        })
+
+    return {
+        "items": items,
+        "total": len(items),
+    }
