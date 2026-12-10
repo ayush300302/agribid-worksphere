@@ -45,6 +45,9 @@ export function useUpdateTeam() {
         queryClient.invalidateQueries({
           queryKey: ["teams", variables.teamId, "members"],
         }),
+        queryClient.invalidateQueries({
+          queryKey: ["teams", variables.teamId, "eligible-members"],
+        }),
       ]);
     },
   });
@@ -71,6 +74,9 @@ export function useAddTeamMember() {
         queryClient.invalidateQueries({
           queryKey: ["teams", variables.teamId, "members"],
         }),
+        queryClient.invalidateQueries({
+          queryKey: ["teams", variables.teamId, "eligible-members"],
+        }),
       ]);
     },
   });
@@ -92,6 +98,9 @@ export function useRemoveTeamMember() {
         queryClient.invalidateQueries({
           queryKey: ["teams", variables.teamId, "members"],
         }),
+        queryClient.invalidateQueries({
+          queryKey: ["teams", variables.teamId, "eligible-members"],
+        }),
       ]);
     },
   });
@@ -112,6 +121,9 @@ export function useAssignTeamLead() {
         }),
         queryClient.invalidateQueries({
           queryKey: ["teams", variables.teamId, "members"],
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ["teams", variables.teamId, "eligible-members"],
         }),
       ]);
     },

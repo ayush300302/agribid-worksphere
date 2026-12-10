@@ -50,6 +50,7 @@ export default function UsersPage() {
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [form, setForm] = useState<UserCreate>(initialForm);
   const [formError, setFormError] = useState("");
+  const [actionError, setActionError] = useState("");
 
   const {
     data: users = [],
@@ -124,13 +125,27 @@ export default function UsersPage() {
       return;
     }
 
+    setActionError("");
+
     try {
       await updateUserStatus.mutateAsync({
         userId,
         data: { is_active: !currentStatus },
       });
-    } catch {
-      window.alert("Unable to update user status. Please try again.");
+    } catch (err: unknown) {
+      const message =
+        typeof err === "object" &&
+        err !== null &&
+        "response" in err &&
+        typeof err.response === "object" &&
+        err.response !== null &&
+        "data" in err.response &&
+        typeof err.response.data === "object" &&
+        err.response.data !== null &&
+        "detail" in err.response.data
+          ? String(err.response.data.detail)
+          : "Unable to update user status. Please try again.";
+      setActionError(message);
     }
   }
 
@@ -151,15 +166,27 @@ export default function UsersPage() {
       return;
     }
 
+    setActionError("");
+
     try {
       await updateUserRole.mutateAsync({
         userId,
         data: { role: newRole },
       });
-    } catch {
-      window.alert(
-        "Unable to update user role. Please check your permissions and try again.",
-      );
+    } catch (err: unknown) {
+      const message =
+        typeof err === "object" &&
+        err !== null &&
+        "response" in err &&
+        typeof err.response === "object" &&
+        err.response !== null &&
+        "data" in err.response &&
+        typeof err.response.data === "object" &&
+        err.response.data !== null &&
+        "detail" in err.response.data
+          ? String(err.response.data.detail)
+          : "Unable to update user role. Please check your permissions and try again.";
+      setActionError(message);
     }
   }
 
@@ -230,6 +257,24 @@ export default function UsersPage() {
           Create User
         </button>
       </section>
+
+      {/* Action Error Banner */}
+      {actionError && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+        >
+          <span>{actionError}</span>
+          <button
+            type="button"
+            onClick={() => setActionError("")}
+            aria-label="Dismiss error"
+            className="rounded p-1 hover:bg-red-100"
+          >
+            <X size={15} />
+          </button>
+        </div>
+      )}
 
       {/* Statistics */}
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -369,11 +414,13 @@ export default function UsersPage() {
 
             <tbody className="divide-y divide-gray-100">
               {isLoading ? (
-                <tr>
-                  <td colSpan={4} className="px-6 py-12 text-center text-sm text-gray-500">
-                    Loading users...
-                  </td>
-                </tr>
+                [1, 2, 3, 4].map((row) => (
+                  <tr key={row}>
+                    <td colSpan={4} className="px-6 py-4">
+                      <div className="h-10 animate-pulse rounded-lg bg-gray-100" />
+                    </td>
+                  </tr>
+                ))
               ) : isError ? (
                 <tr>
                   <td colSpan={4} className="px-6 py-12 text-center text-sm text-red-600">

@@ -76,3 +76,11 @@ class Team(Base):
         "Project",
         back_populates="team",
     )
+
+    @property
+    def project_manager_name(self) -> str | None:
+        return self.project_manager.full_name if self.project_manager else None
+
+    @property
+    def team_lead_name(self) -> str | None:
+        return self.team_lead.full_name if self.team_lead else None

@@ -55,6 +55,7 @@ interface ProjectFormState {
   name: string;
   key: string;
   description: string;
+  icon: string;
   project_manager_id: string;
   team_id: string;
   start_date: string;
@@ -67,6 +68,7 @@ const initialForm: ProjectFormState = {
   name: "",
   key: "",
   description: "",
+  icon: "",
   project_manager_id: "",
   team_id: "",
   start_date: "",
@@ -195,6 +197,7 @@ export default function ProjectsPage() {
   const [form, setForm] = useState<ProjectFormState>(initialForm);
   const [formError, setFormError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
+  const [actionError, setActionError] = useState("");
 
   // Resolve the currently selected team.
   const selectedTeam = useMemo(
@@ -274,6 +277,7 @@ export default function ProjectsPage() {
       name: project.name,
       key: project.key,
       description: project.description || "",
+      icon: project.icon || "",
       project_manager_id: String(project.project_manager_id),
       team_id: String(project.team_id),
       start_date: project.start_date || "",
@@ -429,6 +433,7 @@ export default function ProjectsPage() {
       name: form.name.trim(),
       key: form.key.trim().toUpperCase(),
       description: form.description.trim() || null,
+      icon: form.icon.trim() || null,
       project_manager_id: selectedTeam.project_manager_id,
       team_id: Number(form.team_id),
       start_date: form.start_date || null,
@@ -470,12 +475,13 @@ export default function ProjectsPage() {
     if (!confirmed) return;
 
     setSuccessMessage("");
+    setActionError("");
 
     try {
       await archiveProject.mutateAsync(project.id);
       setSuccessMessage(`${project.name} was archived successfully.`);
     } catch (error) {
-      window.alert(getErrorMessage(error));
+      setActionError(getErrorMessage(error));
     }
   }
 
@@ -574,6 +580,21 @@ export default function ProjectsPage() {
         </div>
 
         {/* Notifications */}
+        {actionError && (
+          <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <CircleAlert size={18} />
+            {actionError}
+
+            <button
+              onClick={() => setActionError("")}
+              className="ml-auto"
+              aria-label="Dismiss error"
+            >
+              <X size={16} />
+            </button>
+          </div>
+        )}
+
         {successMessage && (
           <div className="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
             <CheckCircle2 size={18} />
@@ -769,12 +790,15 @@ export default function ProjectsPage() {
                         <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs text-gray-500">
                           <span className="inline-flex items-center gap-1.5">
                             <Users size={14} />
-                            {team?.name || `Team #${project.team_id}`}
+                            {project.team_name ||
+                              team?.name ||
+                              `Team #${project.team_id}`}
                           </span>
 
                           <span>
                             Manager:{" "}
-                            {manager?.full_name ||
+                            {project.project_manager_name ||
+                              manager?.full_name ||
                               `User #${project.project_manager_id}`}
                           </span>
 
@@ -990,7 +1014,7 @@ export default function ProjectsPage() {
                     </h3>
 
                     <p className="mt-0.5 text-xs text-gray-500">
-                      Only active Developers and Testers from this project's
+                      Only active Developers and Testers from this project&apos;s
                       assigned team can be added.
                     </p>
                   </div>
@@ -1321,6 +1345,24 @@ export default function ProjectsPage() {
                       <option value="Private">Private</option>
                       <option value="Public">Public</option>
                     </select>
+                  </div>
+
+                  {/* Project Icon / Logo URL */}
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-gray-700">
+                      Project Icon / Logo URL
+                    </label>
+
+                    <input
+                      type="text"
+                      maxLength={500}
+                      value={form.icon}
+                      onChange={(event) =>
+                        updateForm("icon", event.target.value)
+                      }
+                      placeholder="Optional icon name or URL"
+                      className="w-full rounded-lg border border-gray-200 px-3 py-2.5 text-sm outline-none focus:border-[#14532D]"
+                    />
                   </div>
 
                   {/* Description */}

@@ -1,14 +1,83 @@
-
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import { usePathname } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-provider";
-import { Search, Bell, ChevronDown, LogOut } from "lucide-react";
+import { Search, Bell, ChevronDown, LogOut, Menu } from "lucide-react";
 
-export function AppHeader() {
+interface RouteMetadata {
+  section: string;
+  breadcrumb: string;
+  title: string;
+}
+
+function getRouteMetadata(pathname: string): RouteMetadata {
+  if (pathname.startsWith("/dashboard/users")) {
+    return {
+      section: "Administration",
+      breadcrumb: "User Management",
+      title: "User Management",
+    };
+  }
+
+  if (pathname.startsWith("/dashboard/projects/")) {
+    return {
+      section: "Workspace",
+      breadcrumb: "Projects / Details",
+      title: "Project Details",
+    };
+  }
+
+  if (pathname.startsWith("/dashboard/projects")) {
+    return {
+      section: "Workspace",
+      breadcrumb: "Projects",
+      title: "Projects",
+    };
+  }
+
+  if (pathname.startsWith("/dashboard/teams")) {
+    return {
+      section: "Workspace",
+      breadcrumb: "Teams",
+      title: "Teams",
+    };
+  }
+
+  if (pathname.startsWith("/dashboard/tickets/")) {
+    return {
+      section: "Workspace",
+      breadcrumb: "Tickets / Details",
+      title: "Ticket Details",
+    };
+  }
+
+  if (pathname.startsWith("/dashboard/tickets")) {
+    return {
+      section: "Workspace",
+      breadcrumb: "Tickets",
+      title: "Tickets",
+    };
+  }
+
+  return {
+    section: "Workspace",
+    breadcrumb: "Dashboard",
+    title: "Overview",
+  };
+}
+
+interface AppHeaderProps {
+  onOpenMobileMenu?: () => void;
+}
+
+export function AppHeader({ onOpenMobileMenu }: AppHeaderProps) {
+  const pathname = usePathname();
   const { user, logout } = useAuth();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+
+  const routeMeta = getRouteMetadata(pathname);
 
   const initials = user?.full_name
     ? user.full_name
@@ -45,42 +114,59 @@ export function AppHeader() {
   }, []);
 
   return (
-    <header className="flex h-[68px] items-center justify-between border-b border-gray-200 bg-white px-6">
-      {/* Breadcrumb */}
-      <div>
-        <div className="flex items-center gap-2 text-xs text-gray-400">
-          <span>Workspace</span>
-          <span>/</span>
-          <span className="font-medium text-gray-700">Dashboard</span>
-        </div>
+    <header className="flex h-[68px] items-center justify-between border-b border-gray-200 bg-white px-4 sm:px-6">
+      {/* Left: mobile menu button + dynamic breadcrumb */}
+      <div className="flex min-w-0 items-center gap-3">
+        {onOpenMobileMenu && (
+          <button
+            type="button"
+            onClick={onOpenMobileMenu}
+            aria-label="Open navigation menu"
+            className="rounded-lg p-2 text-gray-600 hover:bg-gray-100 md:hidden"
+          >
+            <Menu size={20} />
+          </button>
+        )}
 
-        <h2 className="mt-1 text-base font-semibold text-gray-900">
-          Overview
-        </h2>
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 text-xs text-gray-400">
+            <span>{routeMeta.section}</span>
+            <span>/</span>
+            <span className="truncate font-medium text-gray-700">
+              {routeMeta.breadcrumb}
+            </span>
+          </div>
+
+          <h2 className="mt-1 truncate text-base font-semibold text-gray-900">
+            {routeMeta.title}
+          </h2>
+        </div>
       </div>
 
       {/* Right controls */}
-      <div className="flex items-center gap-5">
-        {/* Search display */}
-        <div className="hidden w-56 items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 md:flex">
+      <div className="flex items-center gap-4 sm:gap-5">
+        {/* Search placeholder */}
+        <div
+          title="Global search coming in Sprint 3"
+          className="hidden w-56 items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 lg:flex"
+        >
           <Search size={15} className="text-gray-400" />
           <span className="text-xs text-gray-400">
             Search workspace...
           </span>
         </div>
 
-        {/* Notification visual placeholder */}
+        {/* Notification icon placeholder */}
         <div
-          className="relative text-gray-500"
-          aria-label="Notifications"
-          title="Notifications"
+          className="relative text-gray-400"
+          aria-label="Notifications coming in Sprint 3"
+          title="Notifications coming in Sprint 3"
         >
           <Bell size={19} />
-          <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full border border-white bg-red-500" />
         </div>
 
         {/* User profile dropdown */}
-        <div className="relative border-l border-gray-200 pl-5" ref={menuRef}>
+        <div className="relative border-l border-gray-200 pl-4 sm:pl-5" ref={menuRef}>
           <button
             type="button"
             onClick={() => setIsMenuOpen((open) => !open)}
@@ -97,7 +183,7 @@ export function AppHeader() {
                 {user?.full_name || "User"}
               </p>
               <p className="text-[11px] text-gray-400">
-                {user?.email || ""}
+                {user?.role || user?.email || ""}
               </p>
             </div>
 
@@ -112,7 +198,7 @@ export function AppHeader() {
           {isMenuOpen && (
             <div
               role="menu"
-              className="absolute right-0 top-full z-50 mt-2 w-52 overflow-hidden rounded-lg border border-gray-200 bg-white py-1 shadow-lg"
+              className="absolute right-0 top-full z-50 mt-2 w-56 overflow-hidden rounded-lg border border-gray-200 bg-white py-1 shadow-lg"
             >
               <div className="border-b border-gray-100 px-4 py-3">
                 <p className="truncate text-sm font-semibold text-gray-800">
@@ -121,6 +207,11 @@ export function AppHeader() {
                 <p className="truncate text-xs text-gray-400">
                   {user?.email || ""}
                 </p>
+                {user?.role && (
+                  <p className="mt-1 inline-block rounded-full bg-green-50 px-2 py-0.5 text-[11px] font-medium text-[#14532D]">
+                    {user.role}
+                  </p>
+                )}
               </div>
 
               <button

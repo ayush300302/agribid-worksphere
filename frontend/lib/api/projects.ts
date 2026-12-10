@@ -7,7 +7,9 @@ export interface Project {
   description: string | null;
   icon: string | null;
   project_manager_id: number;
+  project_manager_name?: string | null;
   team_id: number;
+  team_name?: string | null;
   start_date: string | null;
   end_date: string | null;
   status: string;
