@@ -1,7 +1,7 @@
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import select, or_
+from sqlalchemy.orm import Session, selectinload
 
 from app.models.team import Team
 from app.models.team_member import TeamMember
@@ -52,8 +52,11 @@ def authorize_team_access(
     if role_name == "Admin":
         return team
 
-    # Project Managers use explicit team permissions.
+    # Project Managers use explicit team permissions or designated team ownership.
     if role_name == "Project Manager":
+        if team.project_manager_id == current_user.id:
+            return team
+
         permission_record = db.scalar(
             select(TeamPermission).where(
                 TeamPermission.team_id == team_id,
@@ -135,6 +138,10 @@ def get_accessible_teams(
     if role_name == "Admin":
         statement = (
             select(Team)
+            .options(
+                selectinload(Team.project_manager),
+                selectinload(Team.team_lead),
+            )
             .where(Team.is_archived.is_(False))
             .order_by(Team.created_at.desc())
         )
@@ -142,12 +149,19 @@ def get_accessible_teams(
     elif role_name == "Project Manager":
         statement = (
             select(Team)
-            .join(
+            .options(
+                selectinload(Team.project_manager),
+                selectinload(Team.team_lead),
+            )
+            .outerjoin(
                 TeamPermission,
                 TeamPermission.team_id == Team.id,
             )
             .where(
-                TeamPermission.user_id == current_user.id,
+                or_(
+                    TeamPermission.user_id == current_user.id,
+                    Team.project_manager_id == current_user.id,
+                ),
                 Team.is_archived.is_(False),
             )
             .order_by(Team.created_at.desc())
@@ -156,6 +170,10 @@ def get_accessible_teams(
     elif role_name in {"Developer", "Tester"}:
         statement = (
             select(Team)
+            .options(
+                selectinload(Team.project_manager),
+                selectinload(Team.team_lead),
+            )
             .join(
                 TeamMember,
                 TeamMember.team_id == Team.id,

@@ -741,12 +741,16 @@ export default function TeamsPage() {
                           </p>
                           <p className="mt-1 text-xs text-gray-500">
                             Designated PM:{" "}
-                            {availableUsers.find(
-                              (user) => user.id === team.project_manager_id,
-                            )?.full_name ||
+                            {team.project_manager_name ||
+                              availableUsers.find(
+                                (user) => user.id === team.project_manager_id,
+                              )?.full_name ||
                               (team.project_manager_id
                                 ? `Project Manager #${team.project_manager_id}`
                                 : "Not assigned")}
+                            {team.team_lead_name
+                              ? ` · Lead: ${team.team_lead_name}`
+                              : ""}
                           </p>
                         </div>
                       </div>
@@ -1430,12 +1434,14 @@ export default function TeamsPage() {
                         align="start"
                         side="bottom"
                         sideOffset={5}
-                        className="w-[min(80vw,420px)] max-w-[calc(100vw-2rem)] overflow-hidden rounded-lg border border-gray-200 bg-white p-0 shadow-lg"
+                        className="w-(--anchor-width) max-w-[calc(100vw-2rem)] overflow-hidden rounded-lg border border-gray-200 bg-white p-0 shadow-lg"
                       >
                         <Command className="rounded-lg bg-white text-gray-900">
-                          <CommandInput placeholder="Search by name, email, or role..." />
+                          <div className="border-b border-gray-100 p-1">
+                            <CommandInput placeholder="Search by name, email, or role..." />
+                          </div>
 
-                          <CommandList>
+                          <CommandList className="max-h-60 overflow-y-auto overscroll-contain p-1">
                             <CommandEmpty className="py-6 text-center text-sm text-gray-500">
                               No matching users found.
                             </CommandEmpty>
@@ -1623,8 +1629,8 @@ export default function TeamsPage() {
                     Edit Team
                   </h2>
                   <p className="mt-1 text-sm text-gray-500">
-                    Update the team's name, description, or designated Project
-                    Manager.
+                    Update the team&apos;s name, description, or designated
+                    Project Manager.
                   </p>
                 </div>
 
@@ -1873,15 +1879,14 @@ export default function TeamsPage() {
                       align="start"
                       side="bottom"
                       sideOffset={5}
-                      className="flex h-[80vh] max-h-[80vh] w-[min(80vw,700px)] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-lg border border-gray-200 bg-white p-0 shadow-lg"
+                      className="flex w-(--anchor-width) max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-lg border border-gray-200 bg-white p-0 shadow-lg"
                     >
-                      <Command className="flex min-h-0 flex-1 flex-col rounded-lg bg-white text-gray-900">
-                        <CommandInput
-                          placeholder="Search by name, email, or role..."
-                          className="shrink-0"
-                        />
+                      <Command className="flex flex-col rounded-lg bg-white text-gray-900">
+                        <div className="shrink-0 border-b border-gray-100 p-1">
+                          <CommandInput placeholder="Search by name, email, or role..." />
+                        </div>
 
-                        <CommandList className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                        <CommandList className="max-h-60 overflow-y-auto overscroll-contain p-1">
                           <CommandEmpty className="py-6 text-center text-sm text-gray-500">
                             No matching users found.
                           </CommandEmpty>
@@ -1931,7 +1936,8 @@ export default function TeamsPage() {
                 )}
 
                 <p className="mt-1.5 text-xs text-gray-400">
-                  Inactive users and existing team members are excluded.
+                  Only active Developers and Testers not already in this team
+                  are shown.
                 </p>
               </div>
 
