@@ -4,10 +4,11 @@ from datetime import datetime, timezone
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.models.team import Team
 from app.models.team_member import TeamMember
+from app.models.team_permission import TeamPermission
 from app.models.user import User
 from app.models.role import Role
 from app.schemas.team import TeamCreate
@@ -48,6 +49,46 @@ def validate_project_manager(
         )
 
     return user
+
+
+def sync_designated_pm_permission(
+    db: Session,
+    team_id: int,
+    project_manager_id: int | None,
+) -> None:
+    """Ensure the team's designated PM holds 'manage' TeamPermission."""
+    if project_manager_id is None:
+        return
+
+    existing_permission = db.scalar(
+        select(TeamPermission).where(
+            TeamPermission.team_id == team_id,
+            TeamPermission.user_id == project_manager_id,
+        )
+    )
+
+    if existing_permission is None:
+        db.add(
+            TeamPermission(
+                team_id=team_id,
+                user_id=project_manager_id,
+                permission="manage",
+            )
+        )
+    elif existing_permission.permission != "manage":
+        existing_permission.permission = "manage"
+
+
+def get_team_with_relations(db: Session, team_id: int) -> Team:
+    team = db.scalar(
+        select(Team)
+        .options(
+            selectinload(Team.project_manager),
+            selectinload(Team.team_lead),
+        )
+        .where(Team.id == team_id)
+    )
+    return team
 
 
 # --------------------------------------------------
@@ -94,10 +135,17 @@ def create_team(
 
     try:
         db.add(new_team)
-        db.commit()
-        db.refresh(new_team)
+        db.flush()
 
-        return new_team
+        sync_designated_pm_permission(
+            db=db,
+            team_id=new_team.id,
+            project_manager_id=new_team.project_manager_id,
+        )
+
+        db.commit()
+
+        return get_team_with_relations(db, new_team.id)
 
     except IntegrityError:
         db.rollback()
@@ -533,11 +581,15 @@ def update_team(
 
     if "project_manager_id" in update_data:
         team.project_manager_id = new_project_manager_id
+        sync_designated_pm_permission(
+            db=db,
+            team_id=team.id,
+            project_manager_id=new_project_manager_id,
+        )
 
     try:
         db.commit()
-        db.refresh(team)
-        return team
+        return get_team_with_relations(db, team.id)
 
     except IntegrityError:
         db.rollback()

@@ -17,7 +17,10 @@ class TeamResponse(BaseModel):
     name: str
     description: str | None
     team_lead_id: int | None
+    team_lead_name: str | None = None
     project_manager_id: int | None
+    project_manager_name: str | None = None
+    is_archived: bool = False
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)

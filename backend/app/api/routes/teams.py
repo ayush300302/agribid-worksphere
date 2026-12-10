@@ -7,6 +7,7 @@ from app.api.dependencies import get_current_user, require_roles
 from app.db.session import get_db
 
 from app.models.user import User
+from app.models.role import Role
 from app.models.team_member import TeamMember
 from app.models.team_permission import TeamPermission
 
@@ -190,20 +191,23 @@ def get_my_team_permission(
         permission = "manage"
 
     elif current_user.role.name == "Project Manager":
-        permission_record = db.scalar(
-            select(TeamPermission).where(
-                TeamPermission.team_id == team_id,
-                TeamPermission.user_id == current_user.id,
-            )
-        )
-
-        if not permission_record:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="You do not have permission to access this team",
+        if team.project_manager_id == current_user.id:
+            permission = "manage"
+        else:
+            permission_record = db.scalar(
+                select(TeamPermission).where(
+                    TeamPermission.team_id == team_id,
+                    TeamPermission.user_id == current_user.id,
+                )
             )
 
-        permission = permission_record.permission
+            if not permission_record:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="You do not have permission to access this team",
+                )
+
+            permission = permission_record.permission
 
     else:
         permission = "view"
@@ -254,8 +258,10 @@ def get_eligible_team_members(
 
     users = db.scalars(
         select(User)
+        .join(Role, User.role_id == Role.id)
         .where(
             User.is_active.is_(True),
+            Role.name.in_(["Developer", "Tester"]),
             ~active_membership_exists,
         )
         .order_by(User.full_name)

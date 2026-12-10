@@ -5,7 +5,10 @@ export interface Team {
   name: string;
   description: string | null;
   team_lead_id: number | null;
+  team_lead_name?: string | null;
   project_manager_id: number | null;
+  project_manager_name?: string | null;
+  is_archived?: boolean;
   created_at: string;
 }
 
