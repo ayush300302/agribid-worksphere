@@ -4,6 +4,7 @@ from datetime import datetime
 from sqlalchemy import (
     String,
     Integer,
+    Boolean,
     DateTime,
     ForeignKey,
     func,
@@ -62,6 +63,24 @@ class TicketAttachment(Base):
         nullable=False,
     )
 
+    is_deleted: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default="false",
+        nullable=False,
+        index=True,
+    )
+
+    deleted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    deleted_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id"),
+        nullable=True,
+    )
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
@@ -76,5 +95,19 @@ class TicketAttachment(Base):
 
     uploaded_by = relationship(
         "User",
+        foreign_keys=[uploaded_by_id],
         back_populates="uploaded_attachments",
     )
+
+    deleted_by = relationship(
+        "User",
+        foreign_keys=[deleted_by_id],
+    )
+
+    @property
+    def uploaded_by_name(self) -> str | None:
+        return self.uploaded_by.full_name if self.uploaded_by else None
+
+    @property
+    def uploaded_by_email(self) -> str | None:
+        return self.uploaded_by.email if self.uploaded_by else None

@@ -101,3 +101,17 @@ class Project(Base):
         "Ticket",
         back_populates="project",
     )
+
+    attachments = relationship(
+        "ProjectAttachment",
+        back_populates="project",
+        cascade="all, delete-orphan",
+    )
+
+    @property
+    def project_manager_name(self) -> str | None:
+        return self.manager.full_name if self.manager else None
+
+    @property
+    def team_name(self) -> str | None:
+        return self.team.name if self.team else None

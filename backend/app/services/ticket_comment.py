@@ -1,4 +1,3 @@
-
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 from fastapi import HTTPException, status
@@ -9,6 +8,12 @@ from app.models.ticket_comment_mention import TicketCommentMention
 from app.models.project_member import ProjectMember
 from app.models.user import User
 
+from app.services.ticket import create_ticket_activity
+
+
+# ---------------------------------------------------------
+# USER ROLE
+# ---------------------------------------------------------
 
 def get_user_role(current_user: User) -> str:
     if not current_user.role:
@@ -20,12 +25,19 @@ def get_user_role(current_user: User) -> str:
     return current_user.role.name.strip().lower()
 
 
+# ---------------------------------------------------------
+# GET TICKET
+# ---------------------------------------------------------
+
 def get_ticket_or_404(
     db: Session,
     ticket_id: int,
 ) -> Ticket:
     ticket = db.scalar(
-        select(Ticket).where(Ticket.id == ticket_id)
+        select(Ticket).where(
+            Ticket.id == ticket_id,
+            Ticket.is_deleted.is_(False),
+        )
     )
 
     if not ticket:
@@ -36,6 +48,10 @@ def get_ticket_or_404(
 
     return ticket
 
+
+# ---------------------------------------------------------
+# TICKET COMMENT AUTHORIZATION
+# ---------------------------------------------------------
 
 def authorize_ticket_comment_access(
     db: Session,
@@ -86,6 +102,10 @@ def authorize_ticket_comment_access(
     )
 
 
+# ---------------------------------------------------------
+# GET COMMENT
+# ---------------------------------------------------------
+
 def get_comment_or_404(
     db: Session,
     comment_id: int,
@@ -93,9 +113,10 @@ def get_comment_or_404(
     comment = db.scalar(
         select(TicketComment)
         .options(
+            selectinload(TicketComment.user),
             selectinload(TicketComment.mentions).selectinload(
                 TicketCommentMention.mentioned_user
-            )
+            ),
         )
         .where(TicketComment.id == comment_id)
     )
@@ -108,6 +129,10 @@ def get_comment_or_404(
 
     return comment
 
+
+# ---------------------------------------------------------
+# COMMENT MODERATION
+# ---------------------------------------------------------
 
 def can_moderate_comment(
     current_user: User,
@@ -124,11 +149,16 @@ def can_moderate_comment(
     )
 
 
+# ---------------------------------------------------------
+# VALIDATE MENTION USERS
+# ---------------------------------------------------------
+
 def validate_mention_users(
     db: Session,
     ticket: Ticket,
     mention_user_ids: list[int],
 ) -> list[User]:
+
     # Remove duplicate IDs while preserving their order.
     unique_ids = list(dict.fromkeys(mention_user_ids))
 
@@ -194,10 +224,15 @@ def validate_mention_users(
     ]
 
 
+# ---------------------------------------------------------
+# SYNCHRONIZE COMMENT MENTIONS
+# ---------------------------------------------------------
+
 def sync_comment_mentions(
     comment: TicketComment,
     mentioned_users: list[User],
 ) -> None:
+
     # Replace existing mentions with the newly validated list.
     comment.mentions = [
         TicketCommentMention(
@@ -207,12 +242,17 @@ def sync_comment_mentions(
     ]
 
 
+# ---------------------------------------------------------
+# CREATE TICKET COMMENT
+# ---------------------------------------------------------
+
 def create_ticket_comment(
     db: Session,
     ticket_id: int,
     comment_data,
     current_user: User,
 ) -> TicketComment:
+
     ticket = get_ticket_or_404(db, ticket_id)
 
     authorize_ticket_comment_access(
@@ -229,7 +269,9 @@ def create_ticket_comment(
             detail="Comment cannot be empty",
         )
 
+    # Validate parent comment when creating a reply.
     if comment_data.parent_comment_id is not None:
+
         parent_comment = get_comment_or_404(
             db,
             comment_data.parent_comment_id,
@@ -269,6 +311,30 @@ def create_ticket_comment(
             mentioned_users,
         )
 
+        # -------------------------------------------------
+        # RECORD COMMENT ACTIVITY
+        # -------------------------------------------------
+
+        is_reply = comment.parent_comment_id is not None
+
+        create_ticket_activity(
+            db=db,
+            ticket_id=ticket.id,
+            user_id=current_user.id,
+            activity_type="COMMENT_ADDED",
+            description=(
+                "Replied to a comment"
+                if is_reply
+                else "Added a comment"
+            ),
+            activity_metadata={
+                "comment_id": comment.id,
+                "parent_comment_id": comment.parent_comment_id,
+                "is_reply": is_reply,
+            },
+        )
+
+        # Comment, mentions and activity are committed together.
         db.commit()
 
         return get_comment_or_404(db, comment.id)
@@ -278,11 +344,16 @@ def create_ticket_comment(
         raise
 
 
+# ---------------------------------------------------------
+# GET TICKET COMMENTS
+# ---------------------------------------------------------
+
 def get_ticket_comments(
     db: Session,
     ticket_id: int,
     current_user: User,
 ) -> list[TicketComment]:
+
     ticket = get_ticket_or_404(db, ticket_id)
 
     authorize_ticket_comment_access(
@@ -295,15 +366,20 @@ def get_ticket_comments(
         db.scalars(
             select(TicketComment)
             .options(
+                selectinload(TicketComment.user),
                 selectinload(TicketComment.mentions).selectinload(
                     TicketCommentMention.mentioned_user
-                )
+                ),
             )
             .where(TicketComment.ticket_id == ticket_id)
             .order_by(TicketComment.created_at.asc())
         ).all()
     )
 
+
+# ---------------------------------------------------------
+# UPDATE TICKET COMMENT
+# ---------------------------------------------------------
 
 def update_ticket_comment(
     db: Session,
@@ -312,7 +388,14 @@ def update_ticket_comment(
     current_user: User,
     mention_user_ids: list[int] | None = None,
 ) -> TicketComment:
+
     comment = get_comment_or_404(db, comment_id)
+
+    if comment.ticket.is_deleted:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Ticket not found",
+        )
 
     authorize_ticket_comment_access(
         db,
@@ -321,6 +404,7 @@ def update_ticket_comment(
     )
 
     is_author = comment.user_id == current_user.id
+
     is_moderator = can_moderate_comment(
         current_user,
         comment.ticket,
@@ -341,10 +425,17 @@ def update_ticket_comment(
         )
 
     try:
+        content_changed = comment.content != cleaned_content
+
         comment.content = cleaned_content
+        if content_changed:
+            comment.is_edited = True
+
+        mentions_updated = mention_user_ids is not None
 
         # Only synchronize mentions when IDs are explicitly provided.
         if mention_user_ids is not None:
+
             mentioned_users = validate_mention_users(
                 db,
                 comment.ticket,
@@ -356,6 +447,26 @@ def update_ticket_comment(
                 mentioned_users,
             )
 
+        # -------------------------------------------------
+        # RECORD COMMENT UPDATE ACTIVITY
+        # -------------------------------------------------
+
+        if content_changed or mentions_updated:
+
+            create_ticket_activity(
+                db=db,
+                ticket_id=comment.ticket_id,
+                user_id=current_user.id,
+                activity_type="COMMENT_UPDATED",
+                description="Updated a comment",
+                activity_metadata={
+                    "comment_id": comment.id,
+                    "content_changed": content_changed,
+                    "mentions_updated": mentions_updated,
+                },
+            )
+
+        # Comment update and activity are committed together.
         db.commit()
 
         return get_comment_or_404(db, comment.id)
@@ -365,12 +476,23 @@ def update_ticket_comment(
         raise
 
 
+# ---------------------------------------------------------
+# DELETE TICKET COMMENT
+# ---------------------------------------------------------
+
 def delete_ticket_comment(
     db: Session,
     comment_id: int,
     current_user: User,
 ) -> None:
+
     comment = get_comment_or_404(db, comment_id)
+
+    if comment.ticket.is_deleted:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Ticket not found",
+        )
 
     authorize_ticket_comment_access(
         db,
@@ -379,6 +501,7 @@ def delete_ticket_comment(
     )
 
     is_author = comment.user_id == current_user.id
+
     is_moderator = can_moderate_comment(
         current_user,
         comment.ticket,
@@ -391,7 +514,29 @@ def delete_ticket_comment(
         )
 
     try:
+        # Capture IDs before deleting the comment.
+        ticket_id = comment.ticket_id
+        parent_comment_id = comment.parent_comment_id
+
+        # -------------------------------------------------
+        # RECORD COMMENT DELETION ACTIVITY
+        # -------------------------------------------------
+
+        create_ticket_activity(
+            db=db,
+            ticket_id=ticket_id,
+            user_id=current_user.id,
+            activity_type="COMMENT_DELETED",
+            description="Deleted a comment",
+            activity_metadata={
+                "comment_id": comment_id,
+                "parent_comment_id": parent_comment_id,
+            },
+        )
+
         db.delete(comment)
+
+        # Comment deletion and activity are committed together.
         db.commit()
 
     except Exception:

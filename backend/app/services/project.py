@@ -1,13 +1,16 @@
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.models.project import Project
 from app.models.project_member import ProjectMember
+from app.models.project_attachment import ProjectAttachment
+from app.models.ticket import Ticket
+from app.models.ticket_activity import TicketActivity
 from app.models.team import Team
 from app.models.team_member import TeamMember
 from app.models.user import User
@@ -33,7 +36,14 @@ def get_project_or_404(
     project_id: int,
 ) -> Project:
 
-    project = db.get(Project, project_id)
+    project = db.scalar(
+        select(Project)
+        .options(
+            selectinload(Project.manager),
+            selectinload(Project.team),
+        )
+        .where(Project.id == project_id)
+    )
 
     if not project:
         raise HTTPException(
@@ -289,9 +299,8 @@ def create_project(
     try:
         db.add(new_project)
         db.commit()
-        db.refresh(new_project)
 
-        return new_project
+        return get_project_or_404(db, new_project.id)
 
     except IntegrityError:
         db.rollback()
@@ -325,8 +334,13 @@ def get_all_projects(
 
     role_name = current_user.role.name
 
-    statement = select(Project).where(
-        Project.status != "Archived"
+    statement = (
+        select(Project)
+        .options(
+            selectinload(Project.manager),
+            selectinload(Project.team),
+        )
+        .where(Project.status != "Archived")
     )
 
     if role_name == "Admin":
@@ -572,9 +586,8 @@ def update_project(
 
     try:
         db.commit()
-        db.refresh(project)
 
-        return project
+        return get_project_or_404(db, project.id)
 
     except IntegrityError:
         db.rollback()
@@ -620,9 +633,8 @@ def archive_project(
         project.status = "Archived"
 
         db.commit()
-        db.refresh(project)
 
-        return project
+        return get_project_or_404(db, project.id)
 
     except SQLAlchemyError:
         db.rollback()
@@ -663,9 +675,8 @@ def restore_project(
         project.status = "Planning"
 
         db.commit()
-        db.refresh(project)
 
-        return project
+        return get_project_or_404(db, project.id)
 
     except SQLAlchemyError:
         db.rollback()
@@ -880,3 +891,125 @@ def remove_project_member(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Unable to remove project member",
         )
+
+
+# ---------------------------------------------------------
+# PROJECT OVERVIEW & STATISTICS SUMMARY
+# ---------------------------------------------------------
+
+def get_project_overview(
+    db: Session,
+    project_id: int,
+    current_user: User,
+) -> dict:
+    """Return project details with aggregated ticket, member, and activity statistics."""
+    project = get_project_or_404(db, project_id)
+
+    authorize_project_access(
+        db=db,
+        project=project,
+        current_user=current_user,
+    )
+
+    member_count = db.scalar(
+        select(func.count(ProjectMember.id)).where(
+            ProjectMember.project_id == project_id,
+            ProjectMember.left_at.is_(None),
+        )
+    ) or 0
+
+    attachment_count = db.scalar(
+        select(func.count(ProjectAttachment.id)).where(
+            ProjectAttachment.project_id == project_id,
+            ProjectAttachment.is_deleted.is_(False),
+        )
+    ) or 0
+
+    tickets = db.execute(
+        select(
+            Ticket.id,
+            Ticket.status,
+            Ticket.priority,
+            Ticket.ticket_type,
+            Ticket.due_date,
+        ).where(
+            Ticket.project_id == project_id,
+            Ticket.is_deleted.is_(False),
+        )
+    ).all()
+
+    today = date.today()
+    total_tickets = len(tickets)
+    completed_tickets = 0
+    pending_tickets = 0
+    overdue_tickets = 0
+    tickets_by_status: dict[str, int] = {}
+    tickets_by_priority: dict[str, int] = {}
+    tickets_by_type: dict[str, int] = {}
+
+    for _, ticket_status, priority, ticket_type, due_date in tickets:
+        tickets_by_status[ticket_status] = tickets_by_status.get(ticket_status, 0) + 1
+        tickets_by_priority[priority] = tickets_by_priority.get(priority, 0) + 1
+        tickets_by_type[ticket_type] = tickets_by_type.get(ticket_type, 0) + 1
+
+        if ticket_status == "Done":
+            completed_tickets += 1
+        elif ticket_status != "Cancelled":
+            pending_tickets += 1
+            if due_date is not None and due_date < today:
+                overdue_tickets += 1
+
+    active_scope_total = completed_tickets + pending_tickets
+    completion_percentage = (
+        round((completed_tickets / active_scope_total) * 100.0, 2)
+        if active_scope_total > 0
+        else 0.0
+    )
+
+    recent_activity_rows = db.execute(
+        select(
+            TicketActivity,
+            Ticket.id.label("t_id"),
+            User.full_name.label("user_name"),
+        )
+        .join(Ticket, TicketActivity.ticket_id == Ticket.id)
+        .outerjoin(User, TicketActivity.user_id == User.id)
+        .where(
+            Ticket.project_id == project_id,
+            Ticket.is_deleted.is_(False),
+        )
+        .order_by(
+            TicketActivity.created_at.desc(),
+            TicketActivity.id.desc(),
+        )
+        .limit(15)
+    ).all()
+
+    recent_activities = [
+        {
+            "id": activity.id,
+            "ticket_id": t_id,
+            "ticket_key": f"{project.key}-{t_id}",
+            "user_id": activity.user_id,
+            "user_name": user_name,
+            "activity_type": activity.activity_type,
+            "description": activity.description,
+            "created_at": activity.created_at,
+        }
+        for activity, t_id, user_name in recent_activity_rows
+    ]
+
+    return {
+        "project": project,
+        "member_count": member_count,
+        "attachment_count": attachment_count,
+        "total_tickets": total_tickets,
+        "completed_tickets": completed_tickets,
+        "pending_tickets": pending_tickets,
+        "overdue_tickets": overdue_tickets,
+        "completion_percentage": completion_percentage,
+        "tickets_by_status": tickets_by_status,
+        "tickets_by_priority": tickets_by_priority,
+        "tickets_by_type": tickets_by_type,
+        "recent_activities": recent_activities,
+    }

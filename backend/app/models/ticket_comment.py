@@ -3,6 +3,7 @@ from datetime import datetime
 
 from sqlalchemy import (
     Text,
+    Boolean,
     ForeignKey,
     DateTime,
     func,
@@ -40,6 +41,13 @@ class TicketComment(Base):
 
     content: Mapped[str] = mapped_column(
         Text,
+        nullable=False,
+    )
+
+    is_edited: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default="false",
         nullable=False,
     )
 
@@ -85,3 +93,11 @@ class TicketComment(Base):
         back_populates="comment",
         cascade="all, delete-orphan",
     )
+
+    @property
+    def author_name(self) -> str | None:
+        return self.user.full_name if self.user else None
+
+    @property
+    def author_email(self) -> str | None:
+        return self.user.email if self.user else None

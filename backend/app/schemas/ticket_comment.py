@@ -33,8 +33,11 @@ class TicketCommentResponse(BaseModel):
     id: int
     ticket_id: int
     user_id: int
+    author_name: str | None = None
+    author_email: str | None = None
     parent_comment_id: int | None
     content: str
+    is_edited: bool = False
     created_at: datetime
     updated_at: datetime
     mentions: list[TicketCommentMentionResponse] = Field(

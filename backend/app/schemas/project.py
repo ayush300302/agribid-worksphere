@@ -80,7 +80,9 @@ class ProjectResponse(BaseModel):
     description: str | None
     icon: str | None
     project_manager_id: int
+    project_manager_name: str | None = None
     team_id: int
+    team_name: str | None = None
     start_date: date | None
     end_date: date | None
     status: str
@@ -88,6 +90,34 @@ class ProjectResponse(BaseModel):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+# Project Activity Item for Overview
+class ProjectRecentActivityItem(BaseModel):
+    id: int
+    ticket_id: int
+    ticket_key: str
+    user_id: int | None
+    user_name: str | None
+    activity_type: str
+    description: str
+    created_at: datetime
+
+
+# Project Overview / Statistics Summary
+class ProjectOverviewResponse(BaseModel):
+    project: ProjectResponse
+    member_count: int
+    attachment_count: int
+    total_tickets: int
+    completed_tickets: int
+    pending_tickets: int
+    overdue_tickets: int
+    completion_percentage: float
+    tickets_by_status: dict[str, int]
+    tickets_by_priority: dict[str, int]
+    tickets_by_type: dict[str, int]
+    recent_activities: list[ProjectRecentActivityItem]
 
 
 # Add Project Member Request

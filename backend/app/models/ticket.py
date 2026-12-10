@@ -4,6 +4,8 @@ from datetime import date, datetime
 from sqlalchemy import (
     String,
     Text,
+    Float,
+    Boolean,
     ForeignKey,
     Date,
     DateTime,
@@ -76,8 +78,18 @@ class Ticket(Base):
         nullable=True,
     )
 
+    start_date: Mapped[date | None] = mapped_column(
+        Date,
+        nullable=True,
+    )
+
     due_date: Mapped[date | None] = mapped_column(
         Date,
+        nullable=True,
+    )
+
+    estimated_effort: Mapped[float | None] = mapped_column(
+        Float,
         nullable=True,
     )
 
@@ -87,6 +99,24 @@ class Ticket(Base):
     )
 
     completed_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id"),
+        nullable=True,
+    )
+
+    is_deleted: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default="false",
+        nullable=False,
+        index=True,
+    )
+
+    deleted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    deleted_by_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id"),
         nullable=True,
     )
@@ -138,6 +168,19 @@ class Ticket(Base):
         back_populates="completed_tickets",
     )
 
+    # Deletion relationship
+    deleted_by = relationship(
+        "User",
+        foreign_keys=[deleted_by_id],
+    )
+
+    # Ticket labels
+    ticket_labels = relationship(
+        "TicketLabel",
+        back_populates="ticket",
+        cascade="all, delete-orphan",
+    )
+
     # Parent and subtask relationships
     parent_ticket = relationship(
         "Ticket",
@@ -174,6 +217,42 @@ class Ticket(Base):
         order_by="TicketStatusHistory.changed_at",
     )
 
+    # Ticket assignment history
+    assignment_history = relationship(
+        "TicketAssignmentHistory",
+        back_populates="ticket",
+        cascade="all, delete-orphan",
+        order_by="TicketAssignmentHistory.changed_at",
+    )
+
+    # Ticket activity timeline
+    activities = relationship(
+        "TicketActivity",
+        back_populates="ticket",
+        cascade="all, delete-orphan",
+        order_by="TicketActivity.created_at",
+    )
+
     @property
     def ticket_key(self) -> str:
         return f"{self.project.key}-{self.id}"
+
+    @property
+    def reporter_name(self) -> str | None:
+        return self.reporter.full_name if self.reporter else None
+
+    @property
+    def assignee_name(self) -> str | None:
+        return self.assignee.full_name if self.assignee else None
+
+    @property
+    def tester_name(self) -> str | None:
+        return self.tester.full_name if self.tester else None
+
+    @property
+    def completed_by_name(self) -> str | None:
+        return self.completed_by.full_name if self.completed_by else None
+
+    @property
+    def labels(self) -> list:
+        return [link.label for link in self.ticket_labels if link.label is not None]

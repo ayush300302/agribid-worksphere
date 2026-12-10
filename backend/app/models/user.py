@@ -1,4 +1,3 @@
-
 from datetime import datetime
 
 from sqlalchemy import (
@@ -103,6 +102,43 @@ class User(Base):
         back_populates="changed_by",
     )
 
+    # Ticket assignment history
+    ticket_assignment_changes = relationship(
+        "TicketAssignmentHistory",
+        foreign_keys="TicketAssignmentHistory.changed_by_id",
+        back_populates="changed_by",
+    )
+
+    previous_ticket_assignments = relationship(
+        "TicketAssignmentHistory",
+        foreign_keys="TicketAssignmentHistory.old_assignee_id",
+        back_populates="old_assignee",
+    )
+
+    new_ticket_assignments = relationship(
+        "TicketAssignmentHistory",
+        foreign_keys="TicketAssignmentHistory.new_assignee_id",
+        back_populates="new_assignee",
+    )
+
+    previous_tester_assignments = relationship(
+        "TicketAssignmentHistory",
+        foreign_keys="TicketAssignmentHistory.old_tester_id",
+        back_populates="old_tester",
+    )
+
+    new_tester_assignments = relationship(
+        "TicketAssignmentHistory",
+        foreign_keys="TicketAssignmentHistory.new_tester_id",
+        back_populates="new_tester",
+    )
+
+    # Ticket activity history
+    ticket_activities = relationship(
+        "TicketActivity",
+        back_populates="user",
+    )
+
     # Ticket comments
     ticket_comments = relationship(
         "TicketComment",
@@ -118,5 +154,13 @@ class User(Base):
     # Ticket attachments
     uploaded_attachments = relationship(
         "TicketAttachment",
+        foreign_keys="TicketAttachment.uploaded_by_id",
+        back_populates="uploaded_by",
+    )
+
+    # Project attachments
+    uploaded_project_attachments = relationship(
+        "ProjectAttachment",
+        foreign_keys="ProjectAttachment.uploaded_by_id",
         back_populates="uploaded_by",
     )

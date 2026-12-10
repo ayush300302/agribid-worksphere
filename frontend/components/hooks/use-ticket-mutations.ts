@@ -1,0 +1,198 @@
+"use client";
+
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  ticketsApi,
+  type TicketCreate,
+  type TicketUpdate,
+} from "@/lib/api/tickets";
+import {
+  ticketCommentsApi,
+  type TicketCommentCreate,
+  type TicketCommentUpdate,
+} from "@/lib/api/ticket-comments";
+import { ticketAttachmentsApi } from "@/lib/api/ticket-attachments";
+import {
+  TICKETS_QUERY_KEY,
+  TICKET_LABELS_QUERY_KEY,
+  ticketDetailQueryKey,
+  ticketStatusHistoryQueryKey,
+  ticketAssignmentHistoryQueryKey,
+  ticketCommentsQueryKey,
+  ticketAttachmentsQueryKey,
+} from "./use-tickets";
+
+function invalidateTicketQueries(
+  queryClient: ReturnType<typeof useQueryClient>,
+  ticketId: number,
+) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: TICKETS_QUERY_KEY }),
+    queryClient.invalidateQueries({ queryKey: ticketDetailQueryKey(ticketId) }),
+    queryClient.invalidateQueries({
+      queryKey: ticketStatusHistoryQueryKey(ticketId),
+    }),
+    queryClient.invalidateQueries({
+      queryKey: ticketAssignmentHistoryQueryKey(ticketId),
+    }),
+    queryClient.invalidateQueries({
+      queryKey: ["ticket-activities", ticketId],
+    }),
+  ]);
+}
+
+export function useCreateTicket() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (data: TicketCreate) => ticketsApi.createTicket(data),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: TICKETS_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: TICKET_LABELS_QUERY_KEY }),
+      ]);
+    },
+  });
+}
+
+export function useUpdateTicket() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      ticketId,
+      data,
+    }: {
+      ticketId: number;
+      data: TicketUpdate;
+    }) => ticketsApi.updateTicket(ticketId, data),
+    onSuccess: async (ticket) => {
+      await Promise.all([
+        invalidateTicketQueries(queryClient, ticket.id),
+        queryClient.invalidateQueries({ queryKey: TICKET_LABELS_QUERY_KEY }),
+      ]);
+    },
+  });
+}
+
+export function useDeleteTicket() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (ticketId: number) => ticketsApi.deleteTicket(ticketId),
+    onSuccess: async (_, ticketId) => {
+      await invalidateTicketQueries(queryClient, ticketId);
+    },
+  });
+}
+
+export function useRestoreTicket() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (ticketId: number) => ticketsApi.restoreTicket(ticketId),
+    onSuccess: async (ticket) => {
+      await invalidateTicketQueries(queryClient, ticket.id);
+    },
+  });
+}
+
+export function useCreateTicketComment(ticketId: number) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (data: TicketCommentCreate) =>
+      ticketCommentsApi.createComment(ticketId, data),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ticketCommentsQueryKey(ticketId),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ["ticket-activities", ticketId],
+        }),
+      ]);
+    },
+  });
+}
+
+export function useUpdateTicketComment(ticketId: number) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      commentId,
+      data,
+    }: {
+      commentId: number;
+      data: TicketCommentUpdate;
+    }) => ticketCommentsApi.updateComment(commentId, data),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ticketCommentsQueryKey(ticketId),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ["ticket-activities", ticketId],
+        }),
+      ]);
+    },
+  });
+}
+
+export function useDeleteTicketComment(ticketId: number) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (commentId: number) =>
+      ticketCommentsApi.deleteComment(commentId),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ticketCommentsQueryKey(ticketId),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ["ticket-activities", ticketId],
+        }),
+      ]);
+    },
+  });
+}
+
+export function useUploadTicketAttachment(ticketId: number) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (file: File) =>
+      ticketAttachmentsApi.uploadAttachment(ticketId, file),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ticketAttachmentsQueryKey(ticketId),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ["ticket-activities", ticketId],
+        }),
+      ]);
+    },
+  });
+}
+
+export function useDeleteTicketAttachment(ticketId: number) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (attachmentId: number) =>
+      ticketAttachmentsApi.deleteAttachment(attachmentId),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ticketAttachmentsQueryKey(ticketId),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ["ticket-activities", ticketId],
+        }),
+      ]);
+    },
+  });
+}

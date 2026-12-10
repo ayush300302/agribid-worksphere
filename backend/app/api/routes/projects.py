@@ -10,6 +10,7 @@ from app.schemas.project import (
     ProjectCreate,
     ProjectUpdate,
     ProjectResponse,
+    ProjectOverviewResponse,
     ProjectMemberCreate,
     ProjectMemberResponse,
     ProjectMemberRemovalResponse,
@@ -19,6 +20,7 @@ from app.services.project import (
     create_project,
     get_all_projects,
     get_project_by_id,
+    get_project_overview,
     update_project,
     archive_project,
     restore_project,
@@ -73,6 +75,22 @@ def get_projects(
 ):
     return get_all_projects(
         db=db,
+        current_user=current_user,
+    )
+
+
+@router.get(
+    "/{project_id}/overview",
+    response_model=ProjectOverviewResponse,
+)
+def get_project_overview_endpoint(
+    project_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return get_project_overview(
+        db=db,
+        project_id=project_id,
         current_user=current_user,
     )
 

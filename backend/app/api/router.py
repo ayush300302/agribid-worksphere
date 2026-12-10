@@ -6,6 +6,7 @@ from app.api.routes import (
     users,
     teams,
     projects,
+    project_attachment,
     ticket,
     ticket_attachment,
 )
@@ -26,6 +27,9 @@ api_router.include_router(teams.router)
 
 # Projects
 api_router.include_router(projects.router)
+
+# Project attachments
+api_router.include_router(project_attachment.router)
 
 # Tickets
 api_router.include_router(ticket.router)
