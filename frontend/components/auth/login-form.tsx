@@ -7,6 +7,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import type { AxiosError } from "axios";
 
 import { authApi } from "@/lib/api/auth";
@@ -46,6 +47,7 @@ export function LoginForm() {
           queryFn: authApi.getCurrentUser,
         });
 
+        toast.success("Signed in successfully.");
         // Navigate only after authentication is confirmed
         router.replace("/dashboard");
         router.refresh();
