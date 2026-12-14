@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field, ConfigDict
 # Create Team
 class TeamCreate(BaseModel):
     name: str = Field(min_length=2, max_length=100)
-    description: str | None = Field(default=None, max_length=1000)
+    description: str | None = Field(default=None, max_length=5000)
     project_manager_id: int = Field(gt=0)
 
 
