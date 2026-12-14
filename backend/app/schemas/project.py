@@ -88,6 +88,7 @@ class ProjectResponse(BaseModel):
     status: str
     visibility: str | None
     created_at: datetime
+    can_create_tickets: bool = True
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -123,6 +124,12 @@ class ProjectOverviewResponse(BaseModel):
 # Add Project Member Request
 class ProjectMemberCreate(BaseModel):
     user_id: int = Field(gt=0)
+    can_create_tickets: bool = False
+
+
+# Update Project Member Ticket Creation Permission Request
+class ProjectMemberPermissionUpdate(BaseModel):
+    can_create_tickets: bool
 
 
 # Project Member Response
@@ -136,6 +143,7 @@ class ProjectMemberResponse(BaseModel):
     user_name: str | None = None
     email: str | None = None
     role: str | None = None
+    can_create_tickets: bool = False
 
     joined_at: datetime
     left_at: datetime | None

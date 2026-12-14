@@ -63,6 +63,7 @@ class TicketCreate(BaseModel):
     tester_id: int | None = None
 
     parent_ticket_id: int | None = None
+    sprint_id: int | None = None
     start_date: date | None = None
     due_date: date | None = None
     estimated_effort: float | None = Field(default=None, ge=0)
@@ -95,6 +96,7 @@ class TicketUpdate(BaseModel):
     tester_id: int | None = None
 
     parent_ticket_id: int | None = None
+    sprint_id: int | None = None
     start_date: date | None = None
     due_date: date | None = None
     estimated_effort: float | None = Field(default=None, ge=0)
@@ -127,6 +129,8 @@ class TicketResponse(BaseModel):
     tester_name: str | None = None
 
     parent_ticket_id: int | None
+    sprint_id: int | None = None
+    sprint_name: str | None = None
     start_date: date | None
     due_date: date | None
     estimated_effort: float | None
