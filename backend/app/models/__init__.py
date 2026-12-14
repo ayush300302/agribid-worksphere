@@ -15,3 +15,5 @@ from app.models.ticket_attachment import TicketAttachment
 from app.models.ticket_status_history import TicketStatusHistory
 from app.models.ticket_assignment_history import TicketAssignmentHistory
 from app.models.ticket_activity import TicketActivity
+from app.models.sprint import Sprint
+from app.models.notification import Notification, NotificationPreference

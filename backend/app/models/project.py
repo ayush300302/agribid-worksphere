@@ -108,6 +108,12 @@ class Project(Base):
         cascade="all, delete-orphan",
     )
 
+    sprints = relationship(
+        "Sprint",
+        back_populates="project",
+        cascade="all, delete-orphan",
+    )
+
     @property
     def project_manager_name(self) -> str | None:
         return self.manager.full_name if self.manager else None
@@ -115,3 +121,8 @@ class Project(Base):
     @property
     def team_name(self) -> str | None:
         return self.team.name if self.team else None
+
+    @property
+    def can_create_tickets(self) -> bool:
+        value = getattr(self, "_can_create_tickets", None)
+        return True if value is None else bool(value)

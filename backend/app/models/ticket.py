@@ -78,6 +78,12 @@ class Ticket(Base):
         nullable=True,
     )
 
+    sprint_id: Mapped[int | None] = mapped_column(
+        ForeignKey("sprints.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+
     start_date: Mapped[date | None] = mapped_column(
         Date,
         nullable=True,
@@ -137,6 +143,12 @@ class Ticket(Base):
     # Project relationship
     project = relationship(
         "Project",
+        back_populates="tickets",
+    )
+
+    # Sprint relationship
+    sprint = relationship(
+        "Sprint",
         back_populates="tickets",
     )
 
@@ -252,6 +264,10 @@ class Ticket(Base):
     @property
     def completed_by_name(self) -> str | None:
         return self.completed_by.full_name if self.completed_by else None
+
+    @property
+    def sprint_name(self) -> str | None:
+        return self.sprint.name if self.sprint else None
 
     @property
     def labels(self) -> list:

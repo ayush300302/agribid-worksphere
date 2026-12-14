@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from sqlalchemy import (
+    Boolean,
     ForeignKey,
     DateTime,
     UniqueConstraint,
@@ -46,6 +47,13 @@ class ProjectMember(Base):
     left_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
+    )
+
+    can_create_tickets: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default="false",
+        nullable=False,
     )
 
     project = relationship(
