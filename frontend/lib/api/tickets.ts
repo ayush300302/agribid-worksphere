@@ -51,6 +51,8 @@ export interface Ticket {
   tester_id: number | null;
   tester_name: string | null;
   parent_ticket_id: number | null;
+  sprint_id?: number | null;
+  sprint_name?: string | null;
   start_date: string | null;
   due_date: string | null;
   estimated_effort: number | null;
@@ -86,6 +88,8 @@ export interface TicketListParams {
   reporter_id?: number;
   tester_id?: number;
   team_id?: number;
+  sprint_id?: number;
+  backlog_only?: boolean;
   labels?: string[];
   due_date_from?: string;
   due_date_to?: string;
@@ -109,6 +113,7 @@ export interface TicketCreate {
   assignee_id?: number | null;
   tester_id?: number | null;
   parent_ticket_id?: number | null;
+  sprint_id?: number | null;
   start_date?: string | null;
   due_date?: string | null;
   estimated_effort?: number | null;
@@ -124,6 +129,7 @@ export interface TicketUpdate {
   assignee_id?: number | null;
   tester_id?: number | null;
   parent_ticket_id?: number | null;
+  sprint_id?: number | null;
   start_date?: string | null;
   due_date?: string | null;
   estimated_effort?: number | null;
@@ -225,6 +231,12 @@ function buildTicketQueryParams(
   }
   if (params.team_id !== undefined) {
     searchParams.set("team_id", String(params.team_id));
+  }
+  if (params.sprint_id !== undefined) {
+    searchParams.set("sprint_id", String(params.sprint_id));
+  }
+  if (params.backlog_only !== undefined) {
+    searchParams.set("backlog_only", String(params.backlog_only));
   }
   params.labels?.forEach((value) => searchParams.append("labels", value));
   if (params.due_date_from) {

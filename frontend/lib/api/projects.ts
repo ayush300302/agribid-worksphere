@@ -15,6 +15,7 @@ export interface Project {
   status: string;
   visibility: string | null;
   created_at: string;
+  can_create_tickets?: boolean;
 }
 
 export interface ProjectCreate {
@@ -45,6 +46,11 @@ export interface ProjectUpdate {
 
 export interface ProjectMemberCreate {
   user_id: number;
+  can_create_tickets?: boolean;
+}
+
+export interface ProjectMemberPermissionUpdate {
+  can_create_tickets: boolean;
 }
 
 export interface ProjectMember {
@@ -54,6 +60,7 @@ export interface ProjectMember {
   user_name: string | null;
   email: string | null;
   role: string | null;
+  can_create_tickets: boolean;
   joined_at: string;
   left_at: string | null;
 }
@@ -64,6 +71,31 @@ export interface ProjectMemberRemovalResponse {
   user_id: number;
   joined_at: string;
   left_at: string;
+}
+export interface ProjectRecentActivityItem {
+  id: number;
+  ticket_id: number;
+  ticket_key: string;
+  user_id: number | null;
+  user_name: string | null;
+  activity_type: string;
+  description: string;
+  created_at: string;
+}
+
+export interface ProjectOverview {
+  project: Project;
+  member_count: number;
+  attachment_count: number;
+  total_tickets: number;
+  completed_tickets: number;
+  pending_tickets: number;
+  overdue_tickets: number;
+  completion_percentage: number;
+  tickets_by_status: Record<string, number>;
+  tickets_by_priority: Record<string, number>;
+  tickets_by_type: Record<string, number>;
+  recent_activities: ProjectRecentActivityItem[];
 }
 
 export const projectsApi = {
@@ -76,6 +108,14 @@ export const projectsApi = {
   // Get project details
   getProjectById: async (projectId: number): Promise<Project> => {
     const response = await apiClient.get<Project>(`/projects/${projectId}`);
+    return response.data;
+  },
+
+  // Get project overview statistics & recent activity
+  getProjectOverview: async (projectId: number): Promise<ProjectOverview> => {
+    const response = await apiClient.get<ProjectOverview>(
+      `/projects/${projectId}/overview`,
+    );
     return response.data;
   },
 
@@ -129,6 +169,19 @@ export const projectsApi = {
   getProjectMembers: async (projectId: number): Promise<ProjectMember[]> => {
     const response = await apiClient.get<ProjectMember[]>(
       `/projects/${projectId}/members`,
+    );
+    return response.data;
+  },
+
+  // Update a project member's ticket creation permission
+  updateProjectMemberPermission: async (
+    projectId: number,
+    userId: number,
+    data: ProjectMemberPermissionUpdate,
+  ): Promise<ProjectMember> => {
+    const response = await apiClient.patch<ProjectMember>(
+      `/projects/${projectId}/members/${userId}`,
+      data,
     );
     return response.data;
   },
