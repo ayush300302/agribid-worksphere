@@ -32,6 +32,10 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import {
+  RichTextEditor,
+  stripHtmlToPlainText,
+} from "@/components/ui/rich-text-editor";
 
 import {
   Popover,
@@ -737,7 +741,8 @@ export default function TeamsPage() {
                             {team.name}
                           </h3>
                           <p className="mt-1 truncate text-xs text-gray-500">
-                            {team.description || "No description available"}
+                            {stripHtmlToPlainText(team.description) ||
+                              "No description available"}
                           </p>
                           <p className="mt-1 text-xs text-gray-500">
                             Designated PM:{" "}
@@ -1367,22 +1372,16 @@ export default function TeamsPage() {
 
               {/* Description */}
               <div>
-                <label
-                  htmlFor="team-description"
-                  className="mb-2 block text-sm font-medium text-gray-700"
-                >
+                <label className="mb-2 block text-sm font-medium text-gray-700">
                   Description
                 </label>
 
-                <textarea
-                  id="team-description"
-                  rows={3}
-                  maxLength={1000}
+                <RichTextEditor
                   value={teamDescription}
-                  onChange={(event) => setTeamDescription(event.target.value)}
+                  onChange={setTeamDescription}
                   placeholder="Describe the team's responsibilities..."
                   disabled={isAddingCreateTeamMembers}
-                  className="w-full resize-none rounded-lg border border-gray-300 px-3 py-2.5 text-sm text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-[#14532D] focus:ring-2 focus:ring-[#14532D]/10"
+                  minHeightClass="min-h-[100px]"
                 />
               </div>
 
@@ -1716,21 +1715,15 @@ export default function TeamsPage() {
                 )}
 
                 <div>
-                  <label
-                    htmlFor="edit-team-description"
-                    className="mb-2 block text-sm font-medium text-gray-700"
-                  >
+                  <label className="mb-2 block text-sm font-medium text-gray-700">
                     Description
                   </label>
 
-                  <textarea
-                    id="edit-team-description"
-                    rows={4}
-                    maxLength={1000}
+                  <RichTextEditor
                     value={teamDescription}
-                    onChange={(event) => setTeamDescription(event.target.value)}
+                    onChange={setTeamDescription}
                     placeholder="Describe the team's responsibilities..."
-                    className="w-full resize-none rounded-lg border border-gray-300 px-3 py-2.5 text-sm text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-[#14532D] focus:ring-2 focus:ring-[#14532D]/10"
+                    minHeightClass="min-h-[110px]"
                   />
                 </div>
 

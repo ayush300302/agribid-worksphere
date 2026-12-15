@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { isAxiosError } from "axios";
 import {
   Archive,
@@ -8,6 +9,7 @@ import {
   CheckCircle2,
   ChevronDown,
   CircleAlert,
+  Eye,
   FolderKanban,
   Loader2,
   Pencil,
@@ -22,6 +24,10 @@ import {
 } from "lucide-react";
 
 import { useCurrentUser } from "@/components/hooks/use-current-user";
+import {
+  RichTextEditor,
+  stripHtmlToPlainText,
+} from "@/components/ui/rich-text-editor";
 import { useProjectManagers } from "@/components/hooks/use-users";
 import { useTeams } from "@/components/hooks/use-teams";
 import {
@@ -35,6 +41,7 @@ import {
   useUpdateProject,
   useArchiveProject,
   useAddProjectMember,
+  useUpdateProjectMemberPermission,
   useRemoveProjectMember,
 } from "@/components/hooks/use-project-mutations";
 
@@ -167,6 +174,7 @@ export default function ProjectsPage() {
   const archiveProject = useArchiveProject();
 
   const addProjectMember = useAddProjectMember();
+  const updateMemberPermission = useUpdateProjectMemberPermission();
   const removeProjectMember = useRemoveProjectMember();
 
   const [managingProject, setManagingProject] = useState<Project | null>(null);
@@ -189,6 +197,10 @@ export default function ProjectsPage() {
   const [memberActionError, setMemberActionError] = useState("");
   const [memberActionSuccess, setMemberActionSuccess] = useState("");
   const [selectedMemberId, setSelectedMemberId] = useState("");
+  const [allowCreateTickets, setAllowCreateTickets] = useState(false);
+  const [updatingPermissionUserId, setUpdatingPermissionUserId] = useState<
+    number | null
+  >(null);
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
@@ -334,15 +346,23 @@ export default function ProjectsPage() {
     setMemberActionError("");
     setMemberActionSuccess("");
     setSelectedMemberId("");
+    setAllowCreateTickets(false);
   }
 
   function closeManageMembers() {
-    if (addProjectMember.isPending || removeProjectMember.isPending) return;
+    if (
+      addProjectMember.isPending ||
+      removeProjectMember.isPending ||
+      updateMemberPermission.isPending
+    ) {
+      return;
+    }
 
     setManagingProject(null);
     setMemberActionError("");
     setMemberActionSuccess("");
     setSelectedMemberId("");
+    setAllowCreateTickets(false);
   }
 
   async function handleAddMember() {
@@ -356,13 +376,45 @@ export default function ProjectsPage() {
         projectId: managingProject.id,
         data: {
           user_id: Number(selectedMemberId),
+          can_create_tickets: allowCreateTickets,
         },
       });
 
       setMemberActionSuccess("Member added to the project successfully.");
       setSelectedMemberId("");
+      setAllowCreateTickets(false);
     } catch (error) {
       setMemberActionError(getErrorMessage(error));
+    }
+  }
+
+  async function handleToggleCreateTicketPermission(
+    userId: number,
+    memberName: string,
+    nextValue: boolean,
+  ) {
+    if (!managingProject || !canManageProjects) return;
+
+    setMemberActionError("");
+    setMemberActionSuccess("");
+    setUpdatingPermissionUserId(userId);
+
+    try {
+      await updateMemberPermission.mutateAsync({
+        projectId: managingProject.id,
+        userId,
+        data: { can_create_tickets: nextValue },
+      });
+
+      setMemberActionSuccess(
+        nextValue
+          ? `${memberName} can now create tickets in this project.`
+          : `Ticket creation permission removed for ${memberName}.`,
+      );
+    } catch (error) {
+      setMemberActionError(getErrorMessage(error));
+    } finally {
+      setUpdatingPermissionUserId(null);
     }
   }
 
@@ -783,7 +835,7 @@ export default function ProjectsPage() {
                         </div>
 
                         <p className="mt-1 line-clamp-2 text-sm text-gray-500">
-                          {project.description ||
+                          {stripHtmlToPlainText(project.description) ||
                             "No project description provided."}
                         </p>
 
@@ -812,39 +864,49 @@ export default function ProjectsPage() {
                       </div>
                     </div>
 
-                    {/* Management controls */}
-                    {canManageProjects && (
-                      <div className="flex shrink-0 flex-wrap items-center gap-2 lg:justify-end">
-                        <button
-                          onClick={() => openManageMembers(project)}
-                          className="inline-flex items-center gap-2 rounded-lg border border-green-200 px-3 py-2 text-sm font-medium text-[#14532D] transition hover:bg-green-50"
-                        >
-                          <Users size={15} />
-                          Manage Members
-                        </button>
+                    {/* Project actions & management controls */}
+                    <div className="flex shrink-0 flex-wrap items-center gap-2 lg:justify-end">
+                      <Link
+                        href={`/dashboard/projects/${project.id}`}
+                        className="inline-flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 transition hover:border-[#14532D] hover:bg-green-50 hover:text-[#14532D]"
+                      >
+                        <Eye size={15} />
+                        Overview
+                      </Link>
 
-                        <button
-                          onClick={() => openEditModal(project)}
-                          className="inline-flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 transition hover:border-[#14532D] hover:bg-green-50 hover:text-[#14532D]"
-                        >
-                          <Pencil size={15} />
-                          Edit
-                        </button>
+                      {canManageProjects && (
+                        <>
+                          <button
+                            onClick={() => openManageMembers(project)}
+                            className="inline-flex items-center gap-2 rounded-lg border border-green-200 px-3 py-2 text-sm font-medium text-[#14532D] transition hover:bg-green-50"
+                          >
+                            <Users size={15} />
+                            Manage Members
+                          </button>
 
-                        <button
-                          onClick={() => handleArchive(project)}
-                          disabled={archiveProject.isPending}
-                          className="inline-flex items-center gap-2 rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          {archiveProject.isPending ? (
-                            <Loader2 size={15} className="animate-spin" />
-                          ) : (
-                            <Archive size={15} />
-                          )}
-                          Archive
-                        </button>
-                      </div>
-                    )}
+                          <button
+                            onClick={() => openEditModal(project)}
+                            className="inline-flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 transition hover:border-[#14532D] hover:bg-green-50 hover:text-[#14532D]"
+                          >
+                            <Pencil size={15} />
+                            Edit
+                          </button>
+
+                          <button
+                            onClick={() => handleArchive(project)}
+                            disabled={archiveProject.isPending}
+                            className="inline-flex items-center gap-2 rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {archiveProject.isPending ? (
+                              <Loader2 size={15} className="animate-spin" />
+                            ) : (
+                              <Archive size={15} />
+                            )}
+                            Archive
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
                 );
               })}
@@ -983,23 +1045,54 @@ export default function ProjectsPage() {
                             </div>
                           </div>
 
-                          <button
-                            onClick={() =>
-                              handleRemoveMember(
-                                member.user_id,
-                                member.user_name || `User #${member.user_id}`,
-                              )
-                            }
-                            disabled={removeProjectMember.isPending}
-                            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
-                          >
-                            {removeProjectMember.isPending ? (
-                              <Loader2 size={15} className="animate-spin" />
-                            ) : (
-                              <UserMinus size={15} />
-                            )}
-                            Remove
-                          </button>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleToggleCreateTicketPermission(
+                                  member.user_id,
+                                  member.user_name || `User #${member.user_id}`,
+                                  !member.can_create_tickets,
+                                )
+                              }
+                              disabled={
+                                updatingPermissionUserId === member.user_id ||
+                                removeProjectMember.isPending
+                              }
+                              className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                                member.can_create_tickets
+                                  ? "border-green-300 bg-green-50 text-[#14532D] hover:bg-green-100"
+                                  : "border-gray-200 bg-gray-50 text-gray-600 hover:bg-gray-100"
+                              }`}
+                            >
+                              {updatingPermissionUserId === member.user_id ? (
+                                <Loader2 size={14} className="animate-spin" />
+                              ) : (
+                                <ShieldCheck size={14} />
+                              )}
+                              {member.can_create_tickets
+                                ? "Can Create Tickets"
+                                : "Allow Ticket Creation"}
+                            </button>
+
+                            <button
+                              onClick={() =>
+                                handleRemoveMember(
+                                  member.user_id,
+                                  member.user_name || `User #${member.user_id}`,
+                                )
+                              }
+                              disabled={removeProjectMember.isPending}
+                              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              {removeProjectMember.isPending ? (
+                                <Loader2 size={15} className="animate-spin" />
+                              ) : (
+                                <UserMinus size={15} />
+                              )}
+                              Remove
+                            </button>
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -1048,42 +1141,56 @@ export default function ProjectsPage() {
                       </p>
                     </div>
                   ) : (
-                    <div className="flex flex-col gap-3 sm:flex-row">
-                      <select
-                        value={selectedMemberId}
-                        onChange={(event) =>
-                          setSelectedMemberId(event.target.value)
-                        }
-                        disabled={
-                          addProjectMember.isPending || projectMembersLoading
-                        }
-                        className="min-w-0 flex-1 rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#14532D] disabled:bg-gray-100"
-                      >
-                        <option value="">Select a team member</option>
+                    <div className="space-y-3">
+                      <div className="flex flex-col gap-3 sm:flex-row">
+                        <select
+                          value={selectedMemberId}
+                          onChange={(event) =>
+                            setSelectedMemberId(event.target.value)
+                          }
+                          disabled={
+                            addProjectMember.isPending || projectMembersLoading
+                          }
+                          className="min-w-0 flex-1 rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#14532D] disabled:bg-gray-100"
+                        >
+                          <option value="">Select a team member</option>
 
-                        {eligibleMembers.map((member) => (
-                          <option key={member.user_id} value={member.user_id}>
-                            {member.user_name} — {member.role}
-                          </option>
-                        ))}
-                      </select>
+                          {eligibleMembers.map((member) => (
+                            <option key={member.user_id} value={member.user_id}>
+                              {member.user_name} — {member.role}
+                            </option>
+                          ))}
+                        </select>
 
-                      <button
-                        onClick={handleAddMember}
-                        disabled={
-                          !selectedMemberId ||
-                          addProjectMember.isPending ||
-                          projectMembersLoading
-                        }
-                        className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[#14532D] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        {addProjectMember.isPending ? (
-                          <Loader2 size={16} className="animate-spin" />
-                        ) : (
-                          <UserPlus size={16} />
-                        )}
-                        Add Member
-                      </button>
+                        <button
+                          onClick={handleAddMember}
+                          disabled={
+                            !selectedMemberId ||
+                            addProjectMember.isPending ||
+                            projectMembersLoading
+                          }
+                          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[#14532D] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {addProjectMember.isPending ? (
+                            <Loader2 size={16} className="animate-spin" />
+                          ) : (
+                            <UserPlus size={16} />
+                          )}
+                          Add Member
+                        </button>
+                      </div>
+
+                      <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-gray-700">
+                        <input
+                          type="checkbox"
+                          checked={allowCreateTickets}
+                          onChange={(event) =>
+                            setAllowCreateTickets(event.target.checked)
+                          }
+                          className="h-4 w-4 rounded border-gray-300 text-[#14532D] focus:ring-[#14532D]"
+                        />
+                        Allow this member to create tickets immediately
+                      </label>
                     </div>
                   )}
                 </section>
@@ -1093,7 +1200,8 @@ export default function ProjectsPage() {
                     onClick={closeManageMembers}
                     disabled={
                       addProjectMember.isPending ||
-                      removeProjectMember.isPending
+                      removeProjectMember.isPending ||
+                      updateMemberPermission.isPending
                     }
                     className="rounded-lg border border-gray-200 px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
                   >
@@ -1371,19 +1479,17 @@ export default function ProjectsPage() {
                       Description
                     </label>
 
-                    <textarea
-                      rows={3}
-                      maxLength={5000}
+                    <RichTextEditor
                       value={form.description}
-                      onChange={(event) =>
-                        updateForm("description", event.target.value)
+                      onChange={(html) => updateForm("description", html)}
+                      disabled={
+                        createProject.isPending || updateProject.isPending
                       }
                       placeholder="Describe the purpose and scope of this project..."
-                      className="w-full resize-y rounded-lg border border-gray-200 px-3 py-2.5 text-sm outline-none focus:border-[#14532D] focus:ring-2 focus:ring-green-100"
                     />
 
                     <p className="mt-1 text-right text-xs text-gray-400">
-                      {form.description.length}/5000
+                      {stripHtmlToPlainText(form.description).length} chars ({form.description.length}/5000 raw)
                     </p>
                   </div>
                 </div>
