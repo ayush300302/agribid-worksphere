@@ -16,6 +16,7 @@ from app.models.team_member import TeamMember
 from app.models.user import User
 from app.models.role import Role
 from app.schemas.project import ProjectCreate
+from app.services.notification import create_notifications_for_users
 
 
 PROJECT_STATUSES = {
@@ -352,17 +353,29 @@ def get_all_projects(
         )
 
     elif role_name in {"Developer", "Tester"}:
-        statement = (
-            statement
+        dev_statement = (
+            select(Project, ProjectMember.can_create_tickets)
+            .options(
+                selectinload(Project.manager),
+                selectinload(Project.team),
+            )
             .join(
                 ProjectMember,
                 ProjectMember.project_id == Project.id,
             )
             .where(
+                Project.status != "Archived",
                 ProjectMember.user_id == current_user.id,
                 ProjectMember.left_at.is_(None),
             )
+            .order_by(Project.created_at.desc())
         )
+        rows = db.execute(dev_statement).unique().all()
+        projects = []
+        for project, can_create in rows:
+            project._can_create_tickets = bool(can_create)
+            projects.append(project)
+        return projects
 
     else:
         raise HTTPException(
@@ -394,6 +407,20 @@ def get_project_by_id(
         project,
         current_user,
     )
+
+    if current_user.role.name in {"Developer", "Tester"}:
+        membership = db.scalar(
+            select(ProjectMember).where(
+                ProjectMember.project_id == project.id,
+                ProjectMember.user_id == current_user.id,
+                ProjectMember.left_at.is_(None),
+            )
+        )
+        project._can_create_tickets = bool(
+            membership and membership.can_create_tickets
+        )
+    else:
+        project._can_create_tickets = True
 
     return project
 
@@ -695,6 +722,7 @@ def add_project_member(
     project_id: int,
     user_id: int,
     current_user: User,
+    can_create_tickets: bool = False,
 ) -> ProjectMember:
 
     project = get_project_or_404(db, project_id)
@@ -758,17 +786,28 @@ def add_project_member(
 
         membership.left_at = None
         membership.joined_at = datetime.now(timezone.utc)
+        membership.can_create_tickets = can_create_tickets
 
     else:
 
         membership = ProjectMember(
             project_id=project_id,
             user_id=user_id,
+            can_create_tickets=can_create_tickets,
         )
 
         db.add(membership)
 
     try:
+        create_notifications_for_users(
+            db=db,
+            recipient_ids=[user_id],
+            notification_type="PROJECT_MEMBER_ADDED",
+            title=f"Added to {project.key}",
+            message=f"{current_user.full_name} added you to project {project.name} ({project.key}).",
+            actor_id=current_user.id,
+            project_id=project.id,
+        )
         db.commit()
         db.refresh(membership)
 
@@ -836,6 +875,7 @@ def get_project_members(
             "user_name": user_name,
             "email": email,
             "role": role_name,
+            "can_create_tickets": membership.can_create_tickets,
             "joined_at": membership.joined_at,
             "left_at": membership.left_at,
         })
@@ -890,6 +930,82 @@ def remove_project_member(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Unable to remove project member",
+        )
+
+
+# ---------------------------------------------------------
+# UPDATE PROJECT MEMBER TICKET CREATION PERMISSION
+# ---------------------------------------------------------
+
+def update_project_member_permission(
+    db: Session,
+    project_id: int,
+    user_id: int,
+    can_create_tickets: bool,
+    current_user: User,
+) -> dict:
+
+    project = get_project_or_404(db, project_id)
+
+    authorize_project_access(
+        db,
+        project,
+        current_user,
+        require_manage=True,
+    )
+
+    if project.status == "Archived":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot update member permissions on an archived project",
+        )
+
+    row = db.execute(
+        select(
+            ProjectMember,
+            User.full_name,
+            User.email,
+            Role.name,
+        )
+        .join(User, ProjectMember.user_id == User.id)
+        .join(Role, User.role_id == Role.id)
+        .where(
+            ProjectMember.project_id == project_id,
+            ProjectMember.user_id == user_id,
+            ProjectMember.left_at.is_(None),
+        )
+    ).first()
+
+    if not row:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Active project membership not found",
+        )
+
+    membership, user_name, email, role_name = row
+
+    try:
+        membership.can_create_tickets = can_create_tickets
+        db.commit()
+        db.refresh(membership)
+
+        return {
+            "id": membership.id,
+            "project_id": membership.project_id,
+            "user_id": membership.user_id,
+            "user_name": user_name,
+            "email": email,
+            "role": role_name,
+            "can_create_tickets": membership.can_create_tickets,
+            "joined_at": membership.joined_at,
+            "left_at": membership.left_at,
+        }
+
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Unable to update project member permission",
         )
 
 

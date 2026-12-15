@@ -8,6 +8,7 @@ from app.models.ticket_comment_mention import TicketCommentMention
 from app.models.project_member import ProjectMember
 from app.models.user import User
 
+from app.services.notification import create_notifications_for_users
 from app.services.ticket import create_ticket_activity
 
 
@@ -334,7 +335,45 @@ def create_ticket_comment(
             },
         )
 
-        # Comment, mentions and activity are committed together.
+        # Create mention and comment notifications
+        ticket_key = f"{ticket.project.key}-{ticket.id}" if ticket.project else f"#{ticket.id}"
+        mentioned_ids = [u.id for u in mentioned_users]
+        if mentioned_ids:
+            create_notifications_for_users(
+                db=db,
+                recipient_ids=mentioned_ids,
+                notification_type="USER_MENTIONED",
+                title=f"Mentioned in {ticket_key}",
+                message=f"{current_user.full_name} mentioned you on {ticket_key}: {content[:120]}",
+                actor_id=current_user.id,
+                project_id=ticket.project_id,
+                ticket_id=ticket.id,
+            )
+
+        mentioned_set = set(mentioned_ids)
+        comment_recipients = [
+            uid
+            for uid in (
+                ticket.reporter_id,
+                ticket.assignee_id,
+                ticket.tester_id,
+                ticket.project.project_manager_id if ticket.project else None,
+            )
+            if uid is not None and uid not in mentioned_set
+        ]
+        if comment_recipients:
+            create_notifications_for_users(
+                db=db,
+                recipient_ids=comment_recipients,
+                notification_type="NEW_COMMENT",
+                title=f"New Comment on {ticket_key}",
+                message=f"{current_user.full_name} commented on {ticket_key}: {content[:120]}",
+                actor_id=current_user.id,
+                project_id=ticket.project_id,
+                ticket_id=ticket.id,
+            )
+
+        # Comment, mentions, notifications and activity are committed together.
         db.commit()
 
         return get_comment_or_404(db, comment.id)

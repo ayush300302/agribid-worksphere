@@ -8,12 +8,14 @@ from sqlalchemy.orm import Session, selectinload
 from app.models.label import Label, TicketLabel
 from app.models.project import Project
 from app.models.project_member import ProjectMember
+from app.models.sprint import Sprint
 from app.models.ticket import Ticket
 from app.models.ticket_activity import TicketActivity
 from app.models.ticket_assignment_history import TicketAssignmentHistory
 from app.models.ticket_status_history import TicketStatusHistory
 from app.models.user import User
 from app.schemas.ticket import TicketCreate, TicketUpdate
+from app.services.notification import create_notifications_for_users
 from app.services.project import authorize_project_access
 
 
@@ -108,6 +110,7 @@ TESTER_TRANSITIONS = {
 def _ticket_load_options():
     return (
         selectinload(Ticket.project),
+        selectinload(Ticket.sprint),
         selectinload(Ticket.reporter),
         selectinload(Ticket.assignee),
         selectinload(Ticket.tester),
@@ -498,16 +501,29 @@ def create_ticket(
     elif role in {"developer", "tester"}:
         authorize_project_access(db, project, current_user)
 
-        if role == "tester" and ticket_data.ticket_type != "Bug":
+        membership = db.scalar(
+            select(ProjectMember).where(
+                ProjectMember.project_id == project.id,
+                ProjectMember.user_id == current_user.id,
+                ProjectMember.left_at.is_(None),
+            )
+        )
+        if not membership or not membership.can_create_tickets:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Testers can only report Bug tickets",
+                detail="Your Project Manager has not granted you permission to create tickets in this project",
             )
 
         if role == "developer" and ticket_data.ticket_type == "Epic":
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Only Admins and Project Managers can create Epics",
+                detail="Developers cannot create Epic tickets",
+            )
+
+        if role == "tester" and ticket_data.ticket_type != "Bug":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Testers can only report Bug tickets",
             )
 
         if ticket_data.assignee_id is not None or ticket_data.tester_id is not None:
@@ -519,7 +535,7 @@ def create_ticket(
         if ticket_data.status not in {"Backlog", "To Do"}:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="New tickets created by Developers or Testers must start in Backlog or To Do",
+                detail="New tickets reported by Developers or Testers must start in Backlog or To Do",
             )
     else:
         raise HTTPException(
@@ -546,6 +562,24 @@ def create_ticket(
         ticket_data.parent_ticket_id,
     )
 
+    if ticket_data.sprint_id is not None:
+        if not can_manage_tickets(current_user, project):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only Admins and Project Managers can assign tickets to sprints",
+            )
+        sprint = db.get(Sprint, ticket_data.sprint_id)
+        if not sprint:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Sprint not found",
+            )
+        if sprint.project_id != project.id or sprint.status == "Completed":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Ticket sprint must belong to the same project and not be Completed",
+            )
+
     completed_at = None
     completed_by_id = None
     if ticket_data.status == "Done":
@@ -563,6 +597,7 @@ def create_ticket(
         assignee_id=ticket_data.assignee_id,
         tester_id=ticket_data.tester_id,
         parent_ticket_id=ticket_data.parent_ticket_id,
+        sprint_id=ticket_data.sprint_id,
         start_date=ticket_data.start_date,
         due_date=ticket_data.due_date,
         estimated_effort=ticket_data.estimated_effort,
@@ -608,6 +643,31 @@ def create_ticket(
             },
         )
 
+        ticket_key = f"{project.key}-{ticket.id}"
+        if ticket.assignee_id is not None:
+            create_notifications_for_users(
+                db=db,
+                recipient_ids=[ticket.assignee_id],
+                notification_type="TICKET_ASSIGNED",
+                title=f"Assigned: {ticket_key}",
+                message=f"{current_user.full_name} assigned you to {ticket_key} ({ticket.title}).",
+                actor_id=current_user.id,
+                project_id=project.id,
+                ticket_id=ticket.id,
+            )
+
+        if ticket.tester_id is not None:
+            create_notifications_for_users(
+                db=db,
+                recipient_ids=[ticket.tester_id],
+                notification_type="TICKET_ASSIGNED",
+                title=f"QA Assigned: {ticket_key}",
+                message=f"{current_user.full_name} assigned you as tester for {ticket_key} ({ticket.title}).",
+                actor_id=current_user.id,
+                project_id=project.id,
+                ticket_id=ticket.id,
+            )
+
         db.commit()
         return get_ticket_or_404(db, ticket.id)
 
@@ -643,6 +703,8 @@ def get_tickets(
     reporter_id: int | None = None,
     tester_id: int | None = None,
     team_id: int | None = None,
+    sprint_id: int | None = None,
+    backlog_only: bool | None = None,
     labels: list[str] | None = None,
     due_date_from: date | None = None,
     due_date_to: date | None = None,
@@ -702,6 +764,11 @@ def get_tickets(
 
     if team_id is not None:
         query = query.where(Project.team_id == team_id)
+
+    if backlog_only is True:
+        query = query.where(Ticket.sprint_id.is_(None))
+    elif sprint_id is not None:
+        query = query.where(Ticket.sprint_id == sprint_id)
 
     if search and search.strip():
         pattern = f"%{search.strip()}%"
@@ -954,6 +1021,19 @@ def update_ticket(
             new_parent_id,
             current_ticket_id=ticket.id,
         )
+
+        if "sprint_id" in update_data and update_data["sprint_id"] is not None:
+            sprint = db.get(Sprint, update_data["sprint_id"])
+            if not sprint:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Sprint not found",
+                )
+            if sprint.project_id != project.id or sprint.status == "Completed":
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Ticket sprint must belong to the same project and not be Completed",
+                )
 
         effective_start_date = update_data.get("start_date", ticket.start_date)
         effective_due_date = update_data.get("due_date", ticket.due_date)
@@ -1262,6 +1342,104 @@ def update_ticket(
                         "new_tester_name": new_name,
                     },
                 )
+
+        ticket_key = f"{project.key}-{ticket.id}"
+        if assignee_changed and new_assignee_id is not None:
+            notif_type = (
+                "TICKET_REASSIGNED"
+                if old_assignee_id is not None
+                else "TICKET_ASSIGNED"
+            )
+            create_notifications_for_users(
+                db=db,
+                recipient_ids=[new_assignee_id],
+                notification_type=notif_type,
+                title=f"Assigned: {ticket_key}",
+                message=f"{current_user.full_name} assigned you to {ticket_key} ({ticket.title}).",
+                actor_id=current_user.id,
+                project_id=project.id,
+                ticket_id=ticket.id,
+            )
+
+        if tester_changed and new_tester_id is not None:
+            notif_type = (
+                "TICKET_REASSIGNED"
+                if old_tester_id is not None
+                else "TICKET_ASSIGNED"
+            )
+            create_notifications_for_users(
+                db=db,
+                recipient_ids=[new_tester_id],
+                notification_type=notif_type,
+                title=f"QA Assigned: {ticket_key}",
+                message=f"{current_user.full_name} assigned you as tester for {ticket_key} ({ticket.title}).",
+                actor_id=current_user.id,
+                project_id=project.id,
+                ticket_id=ticket.id,
+            )
+
+        if "priority" in update_data and update_data["priority"] != old_priority:
+            create_notifications_for_users(
+                db=db,
+                recipient_ids=[
+                    ticket.assignee_id,
+                    ticket.tester_id,
+                    ticket.reporter_id,
+                    project.project_manager_id,
+                ],
+                notification_type="TICKET_PRIORITY_CHANGED",
+                title=f"Priority Updated: {ticket_key}",
+                message=f"{current_user.full_name} changed {ticket_key} priority from {old_priority} to {ticket.priority}.",
+                actor_id=current_user.id,
+                project_id=project.id,
+                ticket_id=ticket.id,
+            )
+
+        if status_changed:
+            if new_status == "In Review":
+                s_type = "REVIEW_REQUESTED"
+                s_recipients = [project.project_manager_id, ticket.tester_id]
+                s_title = f"Review Requested: {ticket_key}"
+            elif new_status == "Testing":
+                s_type = "TESTING_REQUESTED"
+                s_recipients = [ticket.tester_id, project.project_manager_id]
+                s_title = f"Ready for QA: {ticket_key}"
+            elif new_status == "Reopened":
+                s_type = "TICKET_REOPENED"
+                s_recipients = [
+                    ticket.assignee_id,
+                    ticket.reporter_id,
+                    project.project_manager_id,
+                ]
+                s_title = f"Ticket Reopened: {ticket_key}"
+            elif new_status == "Done":
+                s_type = "TICKET_COMPLETED"
+                s_recipients = [
+                    ticket.reporter_id,
+                    ticket.assignee_id,
+                    project.project_manager_id,
+                ]
+                s_title = f"Ticket Completed: {ticket_key}"
+            else:
+                s_type = "TICKET_STATUS_CHANGED"
+                s_recipients = [
+                    ticket.assignee_id,
+                    ticket.tester_id,
+                    ticket.reporter_id,
+                    project.project_manager_id,
+                ]
+                s_title = f"Status Updated: {ticket_key}"
+
+            create_notifications_for_users(
+                db=db,
+                recipient_ids=s_recipients,
+                notification_type=s_type,
+                title=s_title,
+                message=f"{current_user.full_name} moved {ticket_key} from {old_status} to {new_status}.",
+                actor_id=current_user.id,
+                project_id=project.id,
+                ticket_id=ticket.id,
+            )
 
         db.commit()
         return get_ticket_or_404(db, ticket.id)
