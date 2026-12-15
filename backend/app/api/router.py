@@ -9,6 +9,10 @@ from app.api.routes import (
     project_attachment,
     ticket,
     ticket_attachment,
+    notification,
+    sprint,
+    dashboard,
+    search,
 )
 
 from app.api.routes.ticket_comment import router as ticket_comment_router
@@ -39,3 +43,15 @@ api_router.include_router(ticket_comment_router)
 
 # Ticket attachments
 api_router.include_router(ticket_attachment.router)
+
+# Notifications
+api_router.include_router(notification.router)
+
+# Sprints & Backlog
+api_router.include_router(sprint.router)
+
+# Dashboards
+api_router.include_router(dashboard.router)
+
+# Global Search
+api_router.include_router(search.router)

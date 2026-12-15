@@ -12,6 +12,7 @@ from app.schemas.project import (
     ProjectResponse,
     ProjectOverviewResponse,
     ProjectMemberCreate,
+    ProjectMemberPermissionUpdate,
     ProjectMemberResponse,
     ProjectMemberRemovalResponse,
 )
@@ -26,6 +27,7 @@ from app.services.project import (
     restore_project,
     add_project_member,
     get_project_members,
+    update_project_member_permission,
     remove_project_member,
 )
 
@@ -210,6 +212,7 @@ def add_member_to_project(
         project_id=project_id,
         user_id=member_data.user_id,
         current_user=current_user,
+        can_create_tickets=member_data.can_create_tickets,
     )
 
 
@@ -230,6 +233,33 @@ def get_members(
     return get_project_members(
         db=db,
         project_id=project_id,
+        current_user=current_user,
+    )
+
+
+# ---------------------------------------------------------
+# UPDATE PROJECT MEMBER TICKET CREATION PERMISSION
+# Admin and Project Manager
+# ---------------------------------------------------------
+
+@router.patch(
+    "/{project_id}/members/{user_id}",
+    response_model=ProjectMemberResponse,
+)
+def update_member_permission(
+    project_id: int,
+    user_id: int,
+    permission_data: ProjectMemberPermissionUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_roles("Admin", "Project Manager")
+    ),
+):
+    return update_project_member_permission(
+        db=db,
+        project_id=project_id,
+        user_id=user_id,
+        can_create_tickets=permission_data.can_create_tickets,
         current_user=current_user,
     )
 
