@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import {
   ticketsApi,
   type TicketCreate,
@@ -46,11 +47,12 @@ export function useCreateTicket() {
 
   return useMutation({
     mutationFn: (data: TicketCreate) => ticketsApi.createTicket(data),
-    onSuccess: async () => {
+    onSuccess: async (ticket) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: TICKETS_QUERY_KEY }),
         queryClient.invalidateQueries({ queryKey: TICKET_LABELS_QUERY_KEY }),
       ]);
+      toast.success(`Ticket ${ticket.ticket_key} created successfully.`);
     },
   });
 }
@@ -71,6 +73,7 @@ export function useUpdateTicket() {
         invalidateTicketQueries(queryClient, ticket.id),
         queryClient.invalidateQueries({ queryKey: TICKET_LABELS_QUERY_KEY }),
       ]);
+      toast.success(`Ticket ${ticket.ticket_key} updated.`);
     },
   });
 }
@@ -80,8 +83,9 @@ export function useDeleteTicket() {
 
   return useMutation({
     mutationFn: (ticketId: number) => ticketsApi.deleteTicket(ticketId),
-    onSuccess: async (_, ticketId) => {
+    onSuccess: async (res, ticketId) => {
       await invalidateTicketQueries(queryClient, ticketId);
+      toast.success(`Ticket ${res.ticket_key} archived.`);
     },
   });
 }
@@ -93,6 +97,7 @@ export function useRestoreTicket() {
     mutationFn: (ticketId: number) => ticketsApi.restoreTicket(ticketId),
     onSuccess: async (ticket) => {
       await invalidateTicketQueries(queryClient, ticket.id);
+      toast.success(`Ticket ${ticket.ticket_key} restored.`);
     },
   });
 }
@@ -103,7 +108,7 @@ export function useCreateTicketComment(ticketId: number) {
   return useMutation({
     mutationFn: (data: TicketCommentCreate) =>
       ticketCommentsApi.createComment(ticketId, data),
-    onSuccess: async () => {
+    onSuccess: async (_, variables) => {
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: ticketCommentsQueryKey(ticketId),
@@ -112,6 +117,9 @@ export function useCreateTicketComment(ticketId: number) {
           queryKey: ["ticket-activities", ticketId],
         }),
       ]);
+      toast.success(
+        variables.parent_comment_id ? "Reply posted." : "Comment posted.",
+      );
     },
   });
 }
@@ -136,6 +144,7 @@ export function useUpdateTicketComment(ticketId: number) {
           queryKey: ["ticket-activities", ticketId],
         }),
       ]);
+      toast.success("Comment updated.");
     },
   });
 }
@@ -155,6 +164,7 @@ export function useDeleteTicketComment(ticketId: number) {
           queryKey: ["ticket-activities", ticketId],
         }),
       ]);
+      toast.success("Comment deleted.");
     },
   });
 }
@@ -165,7 +175,7 @@ export function useUploadTicketAttachment(ticketId: number) {
   return useMutation({
     mutationFn: (file: File) =>
       ticketAttachmentsApi.uploadAttachment(ticketId, file),
-    onSuccess: async () => {
+    onSuccess: async (attachment) => {
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: ticketAttachmentsQueryKey(ticketId),
@@ -174,6 +184,7 @@ export function useUploadTicketAttachment(ticketId: number) {
           queryKey: ["ticket-activities", ticketId],
         }),
       ]);
+      toast.success(`Attached "${attachment.filename}".`);
     },
   });
 }
@@ -193,6 +204,7 @@ export function useDeleteTicketAttachment(ticketId: number) {
           queryKey: ["ticket-activities", ticketId],
         }),
       ]);
+      toast.success("Attachment deleted.");
     },
   });
 }

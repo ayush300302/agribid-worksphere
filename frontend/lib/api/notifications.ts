@@ -1,5 +1,12 @@
 import { apiClient } from "./client";
 
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
+
+export function getNotificationStreamUrl(): string {
+  return `${API_BASE_URL.replace(/\/$/, "")}/notifications/stream`;
+}
+
 export interface NotificationItem {
   id: number;
   user_id: number;

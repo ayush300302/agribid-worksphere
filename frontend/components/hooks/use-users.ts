@@ -2,6 +2,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import {
   usersApi,
   type UserCreate,
@@ -39,11 +40,12 @@ export function useCreateUser() {
 
   return useMutation({
     mutationFn: (data: UserCreate) => usersApi.createUser(data),
-    onSuccess: async () => {
+    onSuccess: async (user) => {
       await queryClient.invalidateQueries({ queryKey: USERS_QUERY_KEY });
       await queryClient.invalidateQueries({
         queryKey: PROJECT_MANAGERS_QUERY_KEY,
       });
+      toast.success(`User "${user.full_name}" created.`);
     },
   });
 }
@@ -59,11 +61,16 @@ export function useUpdateUserStatus() {
       userId: number;
       data: UserStatusUpdate;
     }) => usersApi.updateUserStatus(userId, data),
-    onSuccess: async () => {
+    onSuccess: async (user) => {
       await queryClient.invalidateQueries({ queryKey: USERS_QUERY_KEY });
       await queryClient.invalidateQueries({
         queryKey: PROJECT_MANAGERS_QUERY_KEY,
       });
+      toast.success(
+        user.is_active
+          ? `User "${user.full_name}" activated.`
+          : `User "${user.full_name}" deactivated.`,
+      );
     },
   });
 }
@@ -74,11 +81,12 @@ export function useUpdateUserRole() {
   return useMutation({
     mutationFn: ({ userId, data }: { userId: number; data: UserRoleUpdate }) =>
       usersApi.updateUserRole(userId, data),
-    onSuccess: async () => {
+    onSuccess: async (user) => {
       await queryClient.invalidateQueries({ queryKey: USERS_QUERY_KEY });
       await queryClient.invalidateQueries({
         queryKey: PROJECT_MANAGERS_QUERY_KEY,
       });
+      toast.success(`Role updated for "${user.full_name}".`);
     },
   });
 }
