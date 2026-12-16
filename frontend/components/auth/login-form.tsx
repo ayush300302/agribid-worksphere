@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState } from "react";
@@ -7,6 +6,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import type { AxiosError } from "axios";
 
 import { authApi } from "@/lib/api/auth";
@@ -40,18 +40,17 @@ export function LoginForm() {
 
     onSuccess: async () => {
       try {
-        // Fetch the authenticated user using the HttpOnly cookie
         await queryClient.fetchQuery({
           queryKey: ["current-user"],
           queryFn: authApi.getCurrentUser,
         });
 
-        // Navigate only after authentication is confirmed
+        toast.success("Signed in successfully.");
         router.replace("/dashboard");
         router.refresh();
       } catch {
         setMessage(
-          "Login succeeded, but user verification failed. Please try again."
+          "Login succeeded, but user verification failed. Please try again.",
         );
       }
     },
@@ -59,7 +58,7 @@ export function LoginForm() {
     onError: (error: AxiosError<{ detail?: string }>) => {
       setMessage(
         error.response?.data?.detail ||
-          "Unable to login. Please check your credentials."
+          "Unable to login. Please check your credentials.",
       );
     },
   });
@@ -86,9 +85,13 @@ export function LoginForm() {
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
           <div>
-            <label htmlFor="email" className="mb-2 block text-sm font-medium text-gray-700">
+            <label
+              htmlFor="email"
+              className="mb-2 block text-sm font-medium text-gray-700"
+            >
               Email address
             </label>
+
             <input
               id="email"
               type="email"
@@ -98,6 +101,7 @@ export function LoginForm() {
               {...register("email")}
               className={inputClasses}
             />
+
             {errors.email && (
               <p className="mt-1 text-sm text-red-600">
                 {errors.email.message}
@@ -106,9 +110,13 @@ export function LoginForm() {
           </div>
 
           <div>
-            <label htmlFor="password" className="mb-2 block text-sm font-medium text-gray-700">
+            <label
+              htmlFor="password"
+              className="mb-2 block text-sm font-medium text-gray-700"
+            >
               Password
             </label>
+
             <input
               id="password"
               type="password"
@@ -118,11 +126,24 @@ export function LoginForm() {
               {...register("password")}
               className={inputClasses}
             />
+
             {errors.password && (
               <p className="mt-1 text-sm text-red-600">
                 {errors.password.message}
               </p>
             )}
+          </div>
+
+          {/* Forgot Password Navigation */}
+          <div className="flex justify-end -mt-2">
+            <button
+              type="button"
+              onClick={() => router.push("/forgot-password")}
+              disabled={loginMutation.isPending}
+              className="text-sm font-medium text-green-700 hover:text-green-800 hover:underline disabled:opacity-50"
+            >
+              Forgot password?
+            </button>
           </div>
 
           <button

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 
 import {
   teamsApi,
@@ -21,10 +22,11 @@ export function useCreateTeam() {
   return useMutation({
     mutationFn: (data: TeamCreate) => teamsApi.createTeam(data),
 
-    onSuccess: async () => {
+    onSuccess: async (team) => {
       await queryClient.invalidateQueries({
         queryKey: TEAMS_QUERY_KEY,
       });
+      toast.success(`Team "${team.name}" created.`);
     },
   });
 }
@@ -37,7 +39,7 @@ export function useUpdateTeam() {
     mutationFn: ({ teamId, data }: { teamId: number; data: TeamUpdate }) =>
       teamsApi.updateTeam(teamId, data),
 
-    onSuccess: async (_, variables) => {
+    onSuccess: async (team, variables) => {
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: TEAMS_QUERY_KEY,
@@ -49,6 +51,7 @@ export function useUpdateTeam() {
           queryKey: ["teams", variables.teamId, "eligible-members"],
         }),
       ]);
+      toast.success(`Team "${team.name}" updated.`);
     },
   });
 }
@@ -78,6 +81,7 @@ export function useAddTeamMember() {
           queryKey: ["teams", variables.teamId, "eligible-members"],
         }),
       ]);
+      toast.success("Member added to team.");
     },
   });
 }
@@ -102,6 +106,7 @@ export function useRemoveTeamMember() {
           queryKey: ["teams", variables.teamId, "eligible-members"],
         }),
       ]);
+      toast.success("Member removed from team.");
     },
   });
 }
@@ -126,6 +131,7 @@ export function useAssignTeamLead() {
           queryKey: ["teams", variables.teamId, "eligible-members"],
         }),
       ]);
+      toast.success("Team lead updated.");
     },
   });
 }
@@ -141,6 +147,7 @@ export function useArchiveTeam() {
       await queryClient.invalidateQueries({
         queryKey: TEAMS_QUERY_KEY,
       });
+      toast.success("Team archived.");
     },
   });
 }
@@ -162,6 +169,7 @@ export function useGrantTeamPermission() {
       await queryClient.invalidateQueries({
         queryKey: ["teams", variables.teamId, "permissions"],
       });
+      toast.success("Team permission granted.");
     },
   });
 }
@@ -185,6 +193,7 @@ export function useUpdateTeamPermission() {
       await queryClient.invalidateQueries({
         queryKey: ["teams", variables.teamId, "permissions"],
       });
+      toast.success("Team permission updated.");
     },
   });
 }
@@ -201,6 +210,7 @@ export function useRevokeTeamPermission() {
       await queryClient.invalidateQueries({
         queryKey: ["teams", variables.teamId, "permissions"],
       });
+      toast.success("Team permission revoked.");
     },
   });
 }
