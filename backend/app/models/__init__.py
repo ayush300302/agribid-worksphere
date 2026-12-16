@@ -17,3 +17,5 @@ from app.models.ticket_assignment_history import TicketAssignmentHistory
 from app.models.ticket_activity import TicketActivity
 from app.models.sprint import Sprint
 from app.models.notification import Notification, NotificationPreference
+from app.models.google_integration import GoogleIntegration
+from app.models.github_activity import GitHubActivity

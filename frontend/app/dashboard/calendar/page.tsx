@@ -1,5 +1,6 @@
 "use client";
 
+import { GoogleCalendarPanel } from "@/components/calendar/google-calendar-panel";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -144,11 +145,13 @@ export default function CalendarPage() {
             Due Date Calendar
           </h1>
           <p className="mt-1 text-sm text-gray-500">
-            Track upcoming deadlines and overdue tickets across monthly and weekly schedules.
+            Track upcoming deadlines and overdue tickets across monthly and
+            weekly schedules.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <GoogleCalendarPanel />
           <div className="inline-flex rounded-lg border border-gray-200 bg-white p-0.5">
             <button
               type="button"
