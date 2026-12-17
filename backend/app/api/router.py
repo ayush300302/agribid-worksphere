@@ -13,6 +13,9 @@ from app.api.routes import (
     sprint,
     dashboard,
     search,
+    reports,
+    google_calendar,
+    github,
 )
 
 from app.api.routes.ticket_comment import router as ticket_comment_router
@@ -55,3 +58,12 @@ api_router.include_router(dashboard.router)
 
 # Global Search
 api_router.include_router(search.router)
+
+# Reports & Analytics
+api_router.include_router(reports.router)
+
+# Google Calendar
+api_router.include_router(google_calendar.router)
+
+# GitHub Activity & Webhooks
+api_router.include_router(github.router)

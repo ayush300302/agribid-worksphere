@@ -19,3 +19,4 @@ from app.models.sprint import Sprint
 from app.models.notification import Notification, NotificationPreference
 from app.models.google_integration import GoogleIntegration
 from app.models.github_activity import GitHubActivity
+from app.models.password_reset_token import PasswordResetToken
