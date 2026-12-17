@@ -1,5 +1,9 @@
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+import hashlib
+import secrets
+import smtplib
+from email.message import EmailMessage
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
@@ -9,6 +13,8 @@ from sqlalchemy.orm import Session
 from app.models.user import User
 from app.models.role import Role
 from app.models.refresh_token import RefreshToken
+from app.models.password_reset_token import PasswordResetToken
+from app.core.config import settings
 
 from app.schemas.auth import (
     UserRegister,
@@ -450,3 +456,119 @@ def logout_user(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Could not complete logout",
         )
+def update_my_profile(
+    db: Session,
+    current_user: User,
+    full_name: str,
+) -> User:
+    current_user.full_name = full_name.strip()
+    db.commit()
+    db.refresh(current_user)
+    return current_user
+
+
+def change_my_password(
+    db: Session,
+    current_user: User,
+    current_password: str,
+    new_password: str,
+) -> dict:
+    if not verify_password(current_password, current_user.hashed_password):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Current password is incorrect",
+        )
+
+    if current_password == new_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="New password must be different from current password",
+        )
+
+    current_user.hashed_password = hash_password(new_password)
+    db.commit()
+    return {"message": "Password updated successfully"}
+
+
+def _send_reset_email(to_email: str, reset_url: str) -> None:
+    if settings.SMTP_HOST and settings.SMTP_USER and settings.SMTP_PASSWORD:
+        msg = EmailMessage()
+        msg["Subject"] = "AgriBid WorkSphere — Reset Your Password"
+        msg["From"] = settings.SMTP_FROM_EMAIL or settings.SMTP_USER
+        msg["To"] = to_email
+        msg.set_content(
+            f"Click the link below to reset your password (valid for 15 minutes):\n\n{reset_url}\n"
+        )
+        with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=10) as server:
+            server.starttls()
+            server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
+            server.send_message(msg)
+    else:
+        print(f"[DEV PASSWORD RESET] {to_email} -> {reset_url}")
+
+
+def request_password_reset(db: Session, email: str) -> dict:
+    user = db.scalar(select(User).where(User.email == email.strip().lower()))
+    if user and user.is_active:
+        raw_token = secrets.token_urlsafe(32)
+        token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+        expires_at = datetime.now(timezone.utc) + timedelta(minutes=15)
+
+        db.add(
+            PasswordResetToken(
+                user_id=user.id,
+                token_hash=token_hash,
+                expires_at=expires_at,
+            )
+        )
+        db.commit()
+
+        reset_url = f"{settings.FRONTEND_URL.rstrip('/')}/reset-password?token={raw_token}"
+        _send_reset_email(user.email, reset_url)
+
+    return {
+        "message": "If an account with that email exists, a password reset link has been sent."
+    }
+
+
+def reset_password(db: Session, token: str, new_password: str) -> dict:
+    token_hash = hashlib.sha256(token.strip().encode("utf-8")).hexdigest()
+    reset_row = db.scalar(
+        select(PasswordResetToken).where(
+            PasswordResetToken.token_hash == token_hash
+        )
+    )
+    now = datetime.now(timezone.utc)
+
+    if (
+        not reset_row
+        or reset_row.used_at is not None
+        or reset_row.expires_at < now
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired password reset token",
+        )
+
+    user = db.scalar(select(User).where(User.id == reset_row.user_id))
+    if not user or not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="User account is unavailable",
+        )
+
+    if verify_password(new_password, user.hashed_password):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="You entered your old password. Please choose a new password.",
+        )
+
+    user.hashed_password = hash_password(new_password)
+    reset_row.used_at = now
+    for rt in db.scalars(
+        select(RefreshToken).where(RefreshToken.user_id == user.id)
+    ).all():
+        rt.revoked = True
+
+    db.commit()
+    return {"message": "Password reset successfully. You can now sign in."}

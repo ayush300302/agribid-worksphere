@@ -53,8 +53,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         console.error("Session cleanup failed:", error);
       });
 
-      // Avoid repeatedly reloading the login page.
-      if (window.location.pathname !== "/login") {
+      // Avoid redirecting away from public auth pages.
+      const publicAuthPaths = ["/login", "/forgot-password", "/reset-password"];
+      if (!publicAuthPaths.includes(window.location.pathname)) {
         window.location.replace("/login");
       }
     };

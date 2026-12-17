@@ -12,6 +12,10 @@ from app.schemas.auth import (
     UserLogin,
     UserResponse,
     TokenResponse,
+    ProfileUpdateRequest,
+    ChangePasswordRequest,
+    ForgotPasswordRequest,
+    ResetPasswordRequest,
 )
 
 from app.services.auth import (
@@ -19,6 +23,10 @@ from app.services.auth import (
     login_user,
     refresh_user_session,
     logout_user,
+    update_my_profile,
+    change_my_password,
+    request_password_reset,
+    reset_password,
 )
 
 from app.api.dependencies import get_current_user
@@ -228,4 +236,49 @@ def logout(
 
     return TokenResponse(
         message="Logout successful"
+    )
+@router.patch("/me", response_model=UserResponse)
+def update_current_user_profile(
+    data: ProfileUpdateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return update_my_profile(
+        db=db,
+        current_user=current_user,
+        full_name=data.full_name,
+    )
+
+
+@router.post("/change-password")
+def change_current_user_password(
+    data: ChangePasswordRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return change_my_password(
+        db=db,
+        current_user=current_user,
+        current_password=data.current_password,
+        new_password=data.new_password,
+    )
+
+
+@router.post("/forgot-password")
+def forgot_password(
+    data: ForgotPasswordRequest,
+    db: Session = Depends(get_db),
+):
+    return request_password_reset(db=db, email=data.email)
+
+
+@router.post("/reset-password")
+def confirm_reset_password(
+    data: ResetPasswordRequest,
+    db: Session = Depends(get_db),
+):
+    return reset_password(
+        db=db,
+        token=data.token,
+        new_password=data.new_password,
     )
