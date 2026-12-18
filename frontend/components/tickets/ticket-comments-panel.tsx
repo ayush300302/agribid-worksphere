@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 
 import { useCurrentUser } from "@/components/hooks/use-current-user";
-import { useProjectMembers } from "@/components/hooks/use-projects";
+import { useProject, useProjectMembers } from "@/components/hooks/use-projects";
 import { useTicketComments } from "@/components/hooks/use-tickets";
 import {
   useCreateTicketComment,
@@ -61,6 +61,7 @@ export function TicketCommentsPanel({
   } = useTicketComments(ticketId);
 
   const { data: projectMembers = [] } = useProjectMembers(projectId);
+  const { data: projectDetail } = useProject(projectId);
   const createComment = useCreateTicketComment(ticketId);
   const updateComment = useUpdateTicketComment(ticketId);
   const deleteComment = useDeleteTicketComment(ticketId);
@@ -82,13 +83,32 @@ export function TicketCommentsPanel({
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [actionError, setActionError] = useState("");
 
-  const activeMembers = useMemo(
-    () =>
-      projectMembers.filter(
-        (member) => member.left_at === null && member.user_id !== currentUserId,
-      ),
-    [projectMembers, currentUserId],
-  );
+  const pmId = projectDetail?.project_manager_id;
+  const pmName = projectDetail?.project_manager_name;
+
+  const activeMembers = useMemo(() => {
+    const list = projectMembers.filter(
+      (member) => !member.left_at && member.user_id !== currentUserId,
+    );
+    if (
+      pmId &&
+      pmId !== currentUserId &&
+      !list.some((member) => member.user_id === pmId)
+    ) {
+      list.unshift({
+        id: -pmId,
+        project_id: projectId,
+        user_id: pmId,
+        user_name: pmName || `PM #${pmId}`,
+        email: "",
+        role: "Project Manager",
+        can_create_tickets: true,
+        joined_at: "",
+        left_at: null,
+      });
+    }
+    return list;
+  }, [projectMembers, pmId, pmName, projectId, currentUserId]);
 
   const memberNameMap = useMemo(() => {
     const map = new Map<number, string>();
@@ -98,8 +118,11 @@ export function TicketCommentsPanel({
         member.user_name || member.email || `User #${member.user_id}`,
       );
     });
+    if (pmId && !map.has(pmId)) {
+      map.set(pmId, pmName || `PM #${pmId}`);
+    }
     return map;
-  }, [projectMembers]);
+  }, [projectMembers, pmId, pmName]);
 
   // Group into top-level comments + child replies
   const { rootComments, repliesByParent } = useMemo(() => {
@@ -571,7 +594,15 @@ export function TicketCommentsPanel({
             value={newContent}
             disabled={createComment.isPending}
             onChange={(event) => setNewContent(event.target.value)}
-            placeholder="Write a comment or update..."
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey) {
+                event.preventDefault();
+                if (newContent.trim() && !createComment.isPending) {
+                  event.currentTarget.form?.requestSubmit();
+                }
+              }
+            }}
+            placeholder="Write a comment or update... (Enter to post, Shift+Enter for new line)"
             className="w-full resize-y rounded-lg border border-gray-200 px-3 py-2.5 text-sm text-gray-900 outline-none focus:border-[#14532D] focus:ring-2 focus:ring-green-100"
           />
 

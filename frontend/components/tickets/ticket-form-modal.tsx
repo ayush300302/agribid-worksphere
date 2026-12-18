@@ -202,6 +202,7 @@ export function TicketFormModal({
   );
   const selectedType = useWatch({ control, name: "ticket_type" });
   const selectedStartDate = useWatch({ control, name: "start_date" });
+  const todayIso = new Date().toLocaleDateString("en-CA");
 
   const { data: projectMembers = [], isLoading: membersLoading } =
     useProjectMembers(selectedProjectId);
@@ -214,7 +215,7 @@ export function TicketFormModal({
   const developers = useMemo(
     () =>
       projectMembers.filter(
-        (member) => member.left_at === null && member.role === "Developer",
+        (member) => !member.left_at && member.role === "Developer",
       ),
     [projectMembers],
   );
@@ -222,7 +223,7 @@ export function TicketFormModal({
   const testers = useMemo(
     () =>
       projectMembers.filter(
-        (member) => member.left_at === null && member.role === "Tester",
+        (member) => !member.left_at && member.role === "Tester",
       ),
     [projectMembers],
   );
@@ -632,6 +633,7 @@ export function TicketFormModal({
               </label>
               <input
                 type="date"
+                min={todayIso}
                 disabled={isSubmitting}
                 {...register("start_date")}
                 className="w-full rounded-lg border border-gray-200 px-3 py-2.5 text-sm text-gray-800 outline-none focus:border-[#14532D]"
@@ -644,7 +646,7 @@ export function TicketFormModal({
               </label>
               <input
                 type="date"
-                min={selectedStartDate || undefined}
+                min={selectedStartDate || todayIso}
                 disabled={isSubmitting}
                 {...register("due_date")}
                 className="w-full rounded-lg border border-gray-200 px-3 py-2.5 text-sm text-gray-800 outline-none focus:border-[#14532D]"

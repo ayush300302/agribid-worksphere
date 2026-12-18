@@ -63,6 +63,8 @@ const NAV_GROUPS: NavGroup[] = [
       { name: "Backlog", href: "/dashboard/backlog", icon: ListTodo },
       { name: "Sprints", href: "/dashboard/sprints", icon: Rocket },
       { name: "Calendar", href: "/dashboard/calendar", icon: CalendarDays },
+      { name: "Reports", href: "/dashboard/reports", icon: BarChart3 },
+      { name: "GitHub Activity", href: "/dashboard/github", icon: GitBranch },
     ],
   },
   {
@@ -74,18 +76,6 @@ const NAV_GROUPS: NavGroup[] = [
         href: "/dashboard/users",
         icon: UserCog,
         adminOnly: true,
-      },
-    ],
-  },
-  {
-    label: "Coming Soon",
-    items: [
-      { name: "Reports", href: "#", icon: BarChart3, comingSoon: true },
-      {
-        name: "GitHub Activity",
-        href: "#",
-        icon: GitBranch,
-        comingSoon: true,
       },
     ],
   },
@@ -161,30 +151,6 @@ export function AppSidebar({
           isCollapsed ? "w-[72px]" : "w-64"
         }`}
       >
-        {/* Rail toggle button (desktop sidebar-07 pattern) */}
-        {!showMobileClose && onToggleCollapse && (
-          <button
-            type="button"
-            onClick={() => {
-              hideTooltip();
-              onToggleCollapse();
-            }}
-            aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-            title={
-              isCollapsed
-                ? "Expand sidebar (Ctrl+B)"
-                : "Collapse sidebar (Ctrl+B)"
-            }
-            className="absolute -right-3 top-6 z-20 hidden h-6 w-6 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-500 shadow-sm transition-colors hover:border-[#14532D] hover:bg-green-50 hover:text-[#14532D] md:flex"
-          >
-            {isCollapsed ? (
-              <ChevronRight size={14} />
-            ) : (
-              <ChevronLeft size={14} />
-            )}
-          </button>
-        )}
-
         {/* Branding header */}
         <div
           className={`flex h-[68px] shrink-0 items-center border-b border-gray-100 ${
@@ -361,29 +327,28 @@ export function AppSidebar({
             isCollapsed ? "p-2.5" : "p-3.5"
           }`}
         >
-          <div
+          <Link
+            href="/dashboard/settings"
+            onClick={() => onClose?.()}
             onMouseEnter={(e) => {
               if (isCollapsed) {
-                showTooltip(e.currentTarget, "Settings", "Soon");
+                showTooltip(e.currentTarget, "Settings");
               }
             }}
             onMouseLeave={hideTooltip}
-            className={`flex cursor-not-allowed items-center rounded-lg text-sm font-medium text-gray-400 ${
+            className={`flex items-center rounded-lg text-sm font-medium transition-colors ${
               isCollapsed
                 ? "mx-auto h-10 w-10 justify-center p-0"
                 : "gap-2.5 px-2.5 py-2"
+            } ${
+              pathname.startsWith("/dashboard/settings")
+                ? "bg-[#14532D] text-white shadow-sm"
+                : "text-gray-600 hover:bg-green-50 hover:text-[#14532D]"
             }`}
           >
             <Settings size={18} strokeWidth={1.8} className="shrink-0" />
-            {!isCollapsed && (
-              <>
-                <span className="truncate">Settings</span>
-                <span className="ml-auto rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-400">
-                  Soon
-                </span>
-              </>
-            )}
-          </div>
+            {!isCollapsed && <span className="truncate">Settings</span>}
+          </Link>
 
           {!isCollapsed && (
             <div className="mt-2 flex items-center justify-between px-2.5 text-[11px] text-gray-400">

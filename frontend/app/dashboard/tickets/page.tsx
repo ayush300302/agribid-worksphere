@@ -788,24 +788,21 @@ export default function TicketsPage() {
           <>
             <div className="overflow-x-auto">
               <table className="min-w-full divide-y divide-gray-200 text-left">
-                <thead className="bg-gray-50/80 text-xs font-semibold uppercase tracking-wider text-gray-500">
+                <thead className="bg-gray-50/80 text-[11px] font-semibold uppercase tracking-wider text-gray-500">
                   <tr>
-                    <th className="px-4 py-3.5">Ticket</th>
-                    <th className="px-4 py-3.5">Project</th>
-                    <th className="px-4 py-3.5">Status</th>
-                    <th className="px-4 py-3.5">Priority</th>
-                    <th className="px-4 py-3.5">People</th>
-                    <th className="px-4 py-3.5">Timeline</th>
-                    <th className="px-4 py-3.5 text-right">Actions</th>
+                    <th className="px-3 py-2.5">Ticket</th>
+                    <th className="px-3 py-2.5">Project</th>
+                    <th className="px-3 py-2.5">Status</th>
+                    <th className="px-3 py-2.5">Priority</th>
+                    <th className="px-3 py-2.5">Assignee</th>
+                    <th className="px-3 py-2.5">Due</th>
+                    <th className="px-3 py-2.5 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100 bg-white text-sm">
+                <tbody className="divide-y divide-gray-100 bg-white text-xs">
                   {tickets.map((ticket) => {
                     const projectInfo = projectMap.get(ticket.project_id);
                     const overdue = isTicketOverdue(ticket);
-                    const visibleLabels = ticket.labels.slice(0, 3);
-                    const extraLabels =
-                      ticket.labels.length - visibleLabels.length;
 
                     return (
                       <tr
@@ -814,78 +811,54 @@ export default function TicketsPage() {
                           ticket.is_deleted ? "bg-red-50/30 opacity-75" : ""
                         }`}
                       >
-                        {/* Ticket Key + Title + Type + Labels */}
-                        <td className="px-4 py-3.5 align-top">
-                          <div className="flex flex-wrap items-center gap-2">
+                        {/* Ticket Key + Type + Title (single-line Linear style) */}
+                        <td className="max-w-[360px] px-3 py-2 align-middle">
+                          <div className="flex items-center gap-2">
                             <Link
                               href={`/dashboard/tickets/${ticket.id}`}
-                              className="font-mono text-xs font-semibold text-[#14532D] hover:underline"
+                              className="shrink-0 font-mono text-[11px] font-semibold text-[#14532D] hover:underline"
                             >
                               {ticket.ticket_key}
                             </Link>
                             <span
-                              className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium ${getTypeBadgeClasses(
+                              className={`inline-flex shrink-0 items-center rounded border px-1.5 py-0.5 text-[10px] font-medium ${getTypeBadgeClasses(
                                 ticket.ticket_type,
                               )}`}
                             >
                               {ticket.ticket_type}
                             </span>
+                            <Link
+                              href={`/dashboard/tickets/${ticket.id}`}
+                              title={ticket.title}
+                              className="truncate font-medium text-gray-900 hover:text-[#14532D]"
+                            >
+                              {ticket.title}
+                            </Link>
+                            {ticket.labels.length > 0 && (
+                              <span className="hidden shrink-0 items-center gap-1 rounded-full bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-600 xl:inline-flex">
+                                <Tag size={9} className="text-gray-400" />
+                                {ticket.labels[0].name}
+                              </span>
+                            )}
                             {ticket.is_deleted && (
-                              <span className="inline-flex items-center rounded-md border border-red-200 bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-700">
+                              <span className="inline-flex shrink-0 items-center rounded border border-red-200 bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-700">
                                 Deleted
                               </span>
                             )}
                           </div>
-
-                          <Link
-                            href={`/dashboard/tickets/${ticket.id}`}
-                            className="mt-1 block font-medium text-gray-900 hover:text-[#14532D]"
-                          >
-                            {ticket.title}
-                          </Link>
-
-                          {ticket.labels.length > 0 && (
-                            <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                              {visibleLabels.map((label) => (
-                                <span
-                                  key={label.id}
-                                  className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-700"
-                                >
-                                  <Tag size={10} className="text-gray-400" />
-                                  {label.name}
-                                </span>
-                              ))}
-                              {extraLabels > 0 && (
-                                <span className="text-[11px] font-medium text-gray-500">
-                                  +{extraLabels} more
-                                </span>
-                              )}
-                            </div>
-                          )}
                         </td>
 
                         {/* Project */}
-                        <td className="px-4 py-3.5 align-top whitespace-nowrap">
-                          {projectInfo ? (
-                            <div>
-                              <span className="font-mono text-xs font-semibold text-gray-700">
-                                {projectInfo.key}
-                              </span>
-                              <p className="text-xs text-gray-500">
-                                {projectInfo.name}
-                              </p>
-                            </div>
-                          ) : (
-                            <span className="text-xs text-gray-500">
-                              Project #{ticket.project_id}
-                            </span>
-                          )}
+                        <td className="px-3 py-2 align-middle whitespace-nowrap">
+                          <span className="font-mono text-[11px] font-semibold text-gray-700">
+                            {projectInfo ? projectInfo.key : `#${ticket.project_id}`}
+                          </span>
                         </td>
 
                         {/* Status */}
-                        <td className="px-4 py-3.5 align-top whitespace-nowrap">
+                        <td className="px-3 py-2 align-middle whitespace-nowrap">
                           <span
-                            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${getStatusBadgeClasses(
+                            className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${getStatusBadgeClasses(
                               ticket.status,
                             )}`}
                           >
@@ -894,9 +867,9 @@ export default function TicketsPage() {
                         </td>
 
                         {/* Priority */}
-                        <td className="px-4 py-3.5 align-top whitespace-nowrap">
+                        <td className="px-3 py-2 align-middle whitespace-nowrap">
                           <span
-                            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${getPriorityBadgeClasses(
+                            className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${getPriorityBadgeClasses(
                               ticket.priority,
                             )}`}
                           >
@@ -904,52 +877,30 @@ export default function TicketsPage() {
                           </span>
                         </td>
 
-                        {/* People */}
-                        <td className="px-4 py-3.5 align-top text-xs text-gray-600">
-                          <div className="space-y-1">
-                            <div className="flex items-center gap-1.5">
-                              <User size={12} className="text-gray-400" />
-                              <span className="font-medium text-gray-800">
-                                {ticket.assignee_name || "Unassigned"}
-                              </span>
-                            </div>
-                            {ticket.tester_name && (
-                              <p className="text-[11px] text-gray-500">
-                                QA: {ticket.tester_name}
-                              </p>
-                            )}
-                            <p className="text-[11px] text-gray-400">
-                              By:{" "}
-                              {ticket.reporter_name ||
-                                `User #${ticket.reporter_id}`}
-                            </p>
+                        {/* Assignee */}
+                        <td className="px-3 py-2 align-middle whitespace-nowrap text-xs text-gray-700">
+                          <div className="inline-flex items-center gap-1.5">
+                            <User size={12} className="text-gray-400" />
+                            <span className="max-w-[130px] truncate font-medium text-gray-800">
+                              {ticket.assignee_name || "Unassigned"}
+                            </span>
                           </div>
                         </td>
 
-                        {/* Due Date & Effort */}
-                        <td className="px-4 py-3.5 align-top whitespace-nowrap text-xs">
+                        {/* Due Date */}
+                        <td className="px-3 py-2 align-middle whitespace-nowrap text-xs">
                           <div
-                            className={`inline-flex items-center gap-1.5 font-medium ${
-                              overdue ? "text-red-600" : "text-gray-700"
+                            className={`inline-flex items-center gap-1 font-medium ${
+                              overdue ? "text-red-600" : "text-gray-600"
                             }`}
                           >
                             {overdue ? (
-                              <AlertTriangle size={13} />
+                              <AlertTriangle size={12} />
                             ) : (
-                              <Clock size={13} className="text-gray-400" />
+                              <Clock size={12} className="text-gray-400" />
                             )}
                             <span>{formatShortDate(ticket.due_date)}</span>
                           </div>
-                          {overdue && (
-                            <p className="mt-0.5 text-[11px] font-semibold text-red-600">
-                              Overdue
-                            </p>
-                          )}
-                          {ticket.estimated_effort !== null && (
-                            <p className="mt-0.5 text-[11px] text-gray-500">
-                              Est: {ticket.estimated_effort}h
-                            </p>
-                          )}
                         </td>
 
                         {/* Row Actions */}

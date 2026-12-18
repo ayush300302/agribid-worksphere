@@ -11,9 +11,11 @@ import {
   Loader2,
   LogOut,
   Menu,
+  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
+  Sun,
   Ticket as TicketIcon,
   User as UserIcon,
   Users,
@@ -21,6 +23,7 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "@/components/auth/auth-provider";
+import { useTheme } from "@/components/theme-provider";
 import { useGlobalSearch } from "@/components/hooks/use-dashboard";
 import {
   useMarkAllNotificationsRead,
@@ -116,6 +119,30 @@ function getRouteMetadata(pathname: string): RouteMetadata {
     };
   }
 
+  if (pathname.startsWith("/dashboard/reports")) {
+    return {
+      section: "Planning",
+      breadcrumb: "Reports",
+      title: "Reports & Analytics",
+    };
+  }
+
+  if (pathname.startsWith("/dashboard/github")) {
+    return {
+      section: "Planning",
+      breadcrumb: "GitHub Activity",
+      title: "GitHub Activity",
+    };
+  }
+
+  if (pathname.startsWith("/dashboard/settings")) {
+    return {
+      section: "Organization",
+      breadcrumb: "Settings",
+      title: "Account Settings",
+    };
+  }
+
   if (pathname.startsWith("/dashboard/notifications")) {
     return {
       section: "Overview",
@@ -158,6 +185,7 @@ export function AppHeader({
   const pathname = usePathname();
   const router = useRouter();
   const { user, logout } = useAuth();
+  const { theme, toggleTheme } = useTheme();
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
@@ -304,6 +332,15 @@ export function AppHeader({
 
       {/* Right controls */}
       <div className="flex items-center gap-3 sm:gap-5">
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+          title={theme === "dark" ? "Light mode" : "Dark mode"}
+          className="rounded-lg border border-gray-200 p-2 text-gray-600 transition-colors hover:border-[#14532D] hover:bg-green-50 hover:text-[#14532D]"
+        >
+          {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+        </button>
         {/* Global Search */}
         <div className="relative hidden md:block" ref={searchRef}>
           <div className="flex w-64 items-center gap-2 rounded-lg border border-gray-200 bg-gray-50/70 px-3 py-1.5 focus-within:border-[#14532D] focus-within:bg-white lg:w-72">

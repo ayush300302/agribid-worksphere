@@ -632,6 +632,7 @@ export default function SprintsPage() {
                   </label>
                   <input
                     type="date"
+                    min={new Date().toLocaleDateString("en-CA")}
                     value={formStartDate}
                     onChange={(e) => setFormStartDate(e.target.value)}
                     className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-[#14532D]"
@@ -643,6 +644,7 @@ export default function SprintsPage() {
                   </label>
                   <input
                     type="date"
+                    min={formStartDate || new Date().toLocaleDateString("en-CA")}
                     value={formEndDate}
                     onChange={(e) => setFormEndDate(e.target.value)}
                     className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-[#14532D]"
