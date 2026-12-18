@@ -5,6 +5,8 @@ import Link from "next/link";
 import {
   AlertTriangle,
   Archive,
+  ArrowUpDown,
+  Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -25,6 +27,12 @@ import {
   User,
   X,
 } from "lucide-react";
+
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 
 import { useCurrentUser } from "@/components/hooks/use-current-user";
 import {
@@ -83,12 +91,11 @@ export default function TicketsPage() {
   const [assignedToMe, setAssignedToMe] = useState(false);
   const [reportedByMe, setReportedByMe] = useState(false);
   const [includeDeleted, setIncludeDeleted] = useState(false);
-  const [showMoreFilters, setShowMoreFilters] = useState(false);
 
   const [sortBy, setSortBy] = useState<TicketSortBy>("created_at");
   const [sortOrder, setSortOrder] = useState<SortOrder>("desc");
   const [page, setPage] = useState(1);
-  const pageSize = 15;
+  const pageSize = 25;
 
   // Modal & feedback state
   const [viewMode, setViewMode] = useState<"list" | "board">("list");
@@ -304,20 +311,19 @@ export default function TicketsPage() {
   );
 
   return (
-    <div className="space-y-6">
-      {/* Page Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-gray-900">
+    <div className="space-y-3">
+      {/* Compact Page Header */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-2.5">
+          <h1 className="text-lg font-bold tracking-tight text-gray-900">
             Tickets
           </h1>
-          <p className="mt-1 text-sm text-gray-500">
-            Track bugs, stories, tasks, epics, and workflow progress across your
-            projects.
-          </p>
+          <span className="rounded-md border border-gray-200 bg-white px-2 py-0.5 text-xs font-semibold text-gray-600">
+            {totalTickets}
+          </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           {isFetching && !isLoading && (
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-500">
               <Loader2 size={14} className="animate-spin" />
@@ -381,9 +387,9 @@ export default function TicketsPage() {
             <button
               type="button"
               onClick={() => openCreateModal()}
-              className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#14532D] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#166534]"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#14532D] px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#166534]"
             >
-              <Plus size={16} />
+              <Plus size={14} />
               Create Ticket
             </button>
           ) : (
@@ -441,338 +447,420 @@ export default function TicketsPage() {
         />
       ) : (
         <>
-          {/* Search, Filter & Sort Toolbar */}
-      <div className="space-y-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-          {/* Search Input */}
-          <div className="relative flex-1">
-            <Search
-              size={16}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-            />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(event) => {
-                setSearchQuery(event.target.value);
-                setPage(1);
-              }}
-              placeholder="Search by ticket key (e.g. AGRI-12), title, or description..."
-              className="w-full rounded-lg border border-gray-200 py-2 pl-9 pr-3 text-sm text-gray-800 outline-none focus:border-[#14532D] focus:ring-2 focus:ring-green-100"
-            />
-          </div>
+          {/* Compact Single-Row Filter, Search & Sort Toolbar */}
+          <div className="space-y-2 rounded-xl border border-gray-200/90 bg-white px-3.5 py-2.5 shadow-2xs">
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Filter Popover */}
+              <Popover>
+                <PopoverTrigger
+                  type="button"
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                    activeFilterCount > 0
+                      ? "border-[#14532D]/40 bg-green-50 text-[#14532D]"
+                      : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
+                  }`}
+                >
+                  <SlidersHorizontal size={13} />
+                  Filter
+                  {activeFilterCount > 0 && (
+                    <span className="ml-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#14532D] px-1 text-[10px] font-bold text-white">
+                      {activeFilterCount}
+                    </span>
+                  )}
+                </PopoverTrigger>
+                <PopoverContent
+                  align="start"
+                  className="w-80 border border-gray-200 bg-white p-3 shadow-lg"
+                >
+                  <div className="space-y-3 text-xs">
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-gray-500">
+                          Status
+                        </label>
+                        <select
+                          value={statusFilter}
+                          onChange={(event) => {
+                            setStatusFilter(
+                              event.target.value as TicketStatus | "",
+                            );
+                            setPage(1);
+                          }}
+                          className="w-full rounded-md border border-gray-200 bg-white px-2 py-1.5 text-xs text-gray-700 outline-none focus:border-[#14532D]"
+                        >
+                          <option value="">All Statuses</option>
+                          {TICKET_STATUSES.map((statusOption) => (
+                            <option key={statusOption} value={statusOption}>
+                              {statusOption}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
 
-          {/* Primary Dropdown Filters */}
-          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-            <select
-              value={projectIdFilter}
-              onChange={(event) => {
-                setProjectIdFilter(event.target.value);
-                setAssigneeFilter("");
-                setPage(1);
-              }}
-              className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 outline-none focus:border-[#14532D]"
-            >
-              <option value="">All Projects</option>
-              {projects.map((project) => (
-                <option key={project.id} value={project.id}>
-                  {project.key} — {project.name}
-                </option>
-              ))}
-            </select>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-gray-500">
+                          Priority
+                        </label>
+                        <select
+                          value={priorityFilter}
+                          onChange={(event) => {
+                            setPriorityFilter(
+                              event.target.value as TicketPriority | "",
+                            );
+                            setPage(1);
+                          }}
+                          className="w-full rounded-md border border-gray-200 bg-white px-2 py-1.5 text-xs text-gray-700 outline-none focus:border-[#14532D]"
+                        >
+                          <option value="">All Priorities</option>
+                          {TICKET_PRIORITIES.map((priorityOption) => (
+                            <option key={priorityOption} value={priorityOption}>
+                              {priorityOption}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
 
-            <select
-              value={statusFilter}
-              onChange={(event) => {
-                setStatusFilter(event.target.value as TicketStatus | "");
-                setPage(1);
-              }}
-              className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 outline-none focus:border-[#14532D]"
-            >
-              <option value="">All Statuses</option>
-              {TICKET_STATUSES.map((statusOption) => (
-                <option key={statusOption} value={statusOption}>
-                  {statusOption}
-                </option>
-              ))}
-            </select>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-gray-500">
+                          Type
+                        </label>
+                        <select
+                          value={typeFilter}
+                          onChange={(event) => {
+                            setTypeFilter(
+                              event.target.value as TicketType | "",
+                            );
+                            setPage(1);
+                          }}
+                          className="w-full rounded-md border border-gray-200 bg-white px-2 py-1.5 text-xs text-gray-700 outline-none focus:border-[#14532D]"
+                        >
+                          <option value="">All Types</option>
+                          {TICKET_TYPES.map((typeOption) => (
+                            <option key={typeOption} value={typeOption}>
+                              {typeOption}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
 
-            <select
-              value={priorityFilter}
-              onChange={(event) => {
-                setPriorityFilter(event.target.value as TicketPriority | "");
-                setPage(1);
-              }}
-              className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 outline-none focus:border-[#14532D]"
-            >
-              <option value="">All Priorities</option>
-              {TICKET_PRIORITIES.map((priorityOption) => (
-                <option key={priorityOption} value={priorityOption}>
-                  {priorityOption}
-                </option>
-              ))}
-            </select>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-gray-500">
+                          Team
+                        </label>
+                        <select
+                          value={teamIdFilter}
+                          onChange={(event) => {
+                            setTeamIdFilter(event.target.value);
+                            setPage(1);
+                          }}
+                          className="w-full rounded-md border border-gray-200 bg-white px-2 py-1.5 text-xs text-gray-700 outline-none focus:border-[#14532D]"
+                        >
+                          <option value="">All Teams</option>
+                          {teams.map((team) => (
+                            <option key={team.id} value={team.id}>
+                              {team.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
 
-            <select
-              value={typeFilter}
-              onChange={(event) => {
-                setTypeFilter(event.target.value as TicketType | "");
-                setPage(1);
-              }}
-              className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 outline-none focus:border-[#14532D]"
-            >
-              <option value="">All Types</option>
-              {TICKET_TYPES.map((typeOption) => (
-                <option key={typeOption} value={typeOption}>
-                  {typeOption}
-                </option>
-              ))}
-            </select>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-gray-500">
+                          Label
+                        </label>
+                        <select
+                          value={labelFilter}
+                          onChange={(event) => {
+                            setLabelFilter(event.target.value);
+                            setPage(1);
+                          }}
+                          className="w-full rounded-md border border-gray-200 bg-white px-2 py-1.5 text-xs text-gray-700 outline-none focus:border-[#14532D]"
+                        >
+                          <option value="">All Labels</option>
+                          {labels.map((label) => (
+                            <option key={label.id} value={label.name}>
+                              {label.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
 
-            <button
-              type="button"
-              onClick={() => setShowMoreFilters((prev) => !prev)}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${
-                showMoreFilters
-                  ? "border-[#14532D] bg-green-50 text-[#14532D]"
-                  : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
-              }`}
-            >
-              <SlidersHorizontal size={15} />
-              More Filters
-            </button>
-          </div>
-        </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-gray-500">
+                          Assignee
+                        </label>
+                        <select
+                          disabled={
+                            !selectedProjectId || onlyUnassigned || assignedToMe
+                          }
+                          value={assigneeFilter}
+                          onChange={(event) => {
+                            setAssigneeFilter(event.target.value);
+                            setPage(1);
+                          }}
+                          className="w-full rounded-md border border-gray-200 bg-white px-2 py-1.5 text-xs text-gray-700 outline-none focus:border-[#14532D] disabled:bg-gray-50"
+                        >
+                          <option value="">
+                            {!selectedProjectId
+                              ? "Pick project first"
+                              : "Any Assignee"}
+                          </option>
+                          {activeMembers.map((member) => (
+                            <option key={member.user_id} value={member.user_id}>
+                              {member.user_name || `User #${member.user_id}`}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
 
-        {/* Quick Toggle Chips + Sort */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setAssignedToMe((prev) => !prev);
-                setOnlyUnassigned(false);
-                setPage(1);
-              }}
-              className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                assignedToMe
-                  ? "border-[#14532D] bg-[#14532D] text-white"
-                  : "border-gray-200 bg-gray-50 text-gray-700 hover:bg-gray-100"
-              }`}
-            >
-              Assigned to Me
-            </button>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-gray-500">
+                          Due From
+                        </label>
+                        <input
+                          type="date"
+                          value={dueFromFilter}
+                          onChange={(event) => {
+                            setDueFromFilter(event.target.value);
+                            setPage(1);
+                          }}
+                          className="w-full rounded-md border border-gray-200 px-2 py-1 text-xs text-gray-700 outline-none focus:border-[#14532D]"
+                        />
+                      </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                setReportedByMe((prev) => !prev);
-                setPage(1);
-              }}
-              className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                reportedByMe
-                  ? "border-[#14532D] bg-[#14532D] text-white"
-                  : "border-gray-200 bg-gray-50 text-gray-700 hover:bg-gray-100"
-              }`}
-            >
-              Reported by Me
-            </button>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-gray-500">
+                          Due To
+                        </label>
+                        <input
+                          type="date"
+                          value={dueToFilter}
+                          onChange={(event) => {
+                            setDueToFilter(event.target.value);
+                            setPage(1);
+                          }}
+                          className="w-full rounded-md border border-gray-200 px-2 py-1 text-xs text-gray-700 outline-none focus:border-[#14532D]"
+                        />
+                      </div>
+                    </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                setOnlyUnassigned((prev) => !prev);
-                setAssignedToMe(false);
-                setAssigneeFilter("");
-                setPage(1);
-              }}
-              className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                onlyUnassigned
-                  ? "border-[#14532D] bg-[#14532D] text-white"
-                  : "border-gray-200 bg-gray-50 text-gray-700 hover:bg-gray-100"
-              }`}
-            >
-              Unassigned
-            </button>
+                    <div className="h-px bg-gray-100" />
 
-            <button
-              type="button"
-              onClick={() => {
-                setOnlyOverdue((prev) => !prev);
-                setPage(1);
-              }}
-              className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                onlyOverdue
-                  ? "border-red-600 bg-red-600 text-white"
-                  : "border-gray-200 bg-gray-50 text-gray-700 hover:bg-gray-100"
-              }`}
-            >
-              <AlertTriangle size={12} />
-              Overdue
-            </button>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAssignedToMe((prev) => !prev);
+                          setOnlyUnassigned(false);
+                          setPage(1);
+                        }}
+                        className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                          assignedToMe
+                            ? "border-[#14532D] bg-[#14532D] text-white"
+                            : "border-gray-200 bg-gray-50 text-gray-700 hover:bg-gray-100"
+                        }`}
+                      >
+                        Assigned to Me
+                      </button>
 
-            {isAdminOrPM && (
-              <button
-                type="button"
-                onClick={() => {
-                  setIncludeDeleted((prev) => !prev);
-                  setPage(1);
-                }}
-                className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                  includeDeleted
-                    ? "border-amber-600 bg-amber-600 text-white"
-                    : "border-gray-200 bg-gray-50 text-gray-700 hover:bg-gray-100"
-                }`}
-              >
-                <Archive size={12} />
-                Include Deleted
-              </button>
-            )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReportedByMe((prev) => !prev);
+                          setPage(1);
+                        }}
+                        className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                          reportedByMe
+                            ? "border-[#14532D] bg-[#14532D] text-white"
+                            : "border-gray-200 bg-gray-50 text-gray-700 hover:bg-gray-100"
+                        }`}
+                      >
+                        Reported by Me
+                      </button>
 
-            {activeFilterCount > 0 && (
-              <button
-                type="button"
-                onClick={resetAllFilters}
-                className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50"
-              >
-                <X size={12} />
-                Clear Filters ({activeFilterCount})
-              </button>
-            )}
-          </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOnlyUnassigned((prev) => !prev);
+                          setAssignedToMe(false);
+                          setAssigneeFilter("");
+                          setPage(1);
+                        }}
+                        className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                          onlyUnassigned
+                            ? "border-[#14532D] bg-[#14532D] text-white"
+                            : "border-gray-200 bg-gray-50 text-gray-700 hover:bg-gray-100"
+                        }`}
+                      >
+                        Unassigned
+                      </button>
 
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-medium text-gray-500">Sort by</span>
-            <select
-              value={sortBy}
-              onChange={(event) => {
-                setSortBy(event.target.value as TicketSortBy);
-                setPage(1);
-              }}
-              className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 outline-none focus:border-[#14532D]"
-            >
-              <option value="created_at">Created Date</option>
-              <option value="updated_at">Updated Date</option>
-              <option value="due_date">Due Date</option>
-              <option value="priority">Priority</option>
-            </select>
-            <select
-              value={sortOrder}
-              onChange={(event) => {
-                setSortOrder(event.target.value as SortOrder);
-                setPage(1);
-              }}
-              className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 outline-none focus:border-[#14532D]"
-            >
-              <option value="desc">Newest / Highest</option>
-              <option value="asc">Oldest / Lowest</option>
-            </select>
-          </div>
-        </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOnlyOverdue((prev) => !prev);
+                          setPage(1);
+                        }}
+                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                          onlyOverdue
+                            ? "border-red-600 bg-red-600 text-white"
+                            : "border-gray-200 bg-gray-50 text-gray-700 hover:bg-gray-100"
+                        }`}
+                      >
+                        <AlertTriangle size={11} />
+                        Overdue
+                      </button>
 
-        {/* Expanded More Filters Drawer */}
-        {showMoreFilters && (
-          <div className="grid grid-cols-1 gap-3 border-t border-gray-100 pt-3 sm:grid-cols-2 lg:grid-cols-5">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-gray-500">
-                Team
-              </label>
+                      {isAdminOrPM && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIncludeDeleted((prev) => !prev);
+                            setPage(1);
+                          }}
+                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                            includeDeleted
+                              ? "border-amber-600 bg-amber-600 text-white"
+                              : "border-gray-200 bg-gray-50 text-gray-700 hover:bg-gray-100"
+                          }`}
+                        >
+                          <Archive size={11} />
+                          Include Deleted
+                        </button>
+                      )}
+                    </div>
+
+                    {activeFilterCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={resetAllFilters}
+                        className="w-full rounded-lg border border-gray-200 py-1.5 text-center text-xs font-medium text-gray-700 hover:bg-gray-50"
+                      >
+                        Clear all filters ({activeFilterCount})
+                      </button>
+                    )}
+                  </div>
+                </PopoverContent>
+              </Popover>
+
+              {/* Sort Popover */}
+              <Popover>
+                <PopoverTrigger
+                  type="button"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                >
+                  <ArrowUpDown size={13} />
+                  Sort
+                </PopoverTrigger>
+                <PopoverContent
+                  align="start"
+                  className="w-56 border border-gray-200 bg-white p-2 shadow-lg"
+                >
+                  <div className="space-y-1 text-xs">
+                    {[
+                      { label: "Created Date", key: "created_at" as const },
+                      { label: "Updated Date", key: "updated_at" as const },
+                      { label: "Due Date", key: "due_date" as const },
+                      { label: "Priority", key: "priority" as const },
+                    ].map((item) => (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => {
+                          setSortBy(item.key);
+                          setPage(1);
+                        }}
+                        className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-gray-700 hover:bg-gray-100"
+                      >
+                        <span>{item.label}</span>
+                        {sortBy === item.key && (
+                          <Check size={13} className="text-[#14532D]" />
+                        )}
+                      </button>
+                    ))}
+                    <div className="my-1 h-px bg-gray-100" />
+                    <div className="grid grid-cols-2 gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSortOrder("desc");
+                          setPage(1);
+                        }}
+                        className={`rounded-md py-1 text-center text-[11px] font-medium ${
+                          sortOrder === "desc"
+                            ? "bg-[#14532D] text-white"
+                            : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                        }`}
+                      >
+                        Newest / High
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSortOrder("asc");
+                          setPage(1);
+                        }}
+                        className={`rounded-md py-1 text-center text-[11px] font-medium ${
+                          sortOrder === "asc"
+                            ? "bg-[#14532D] text-white"
+                            : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                        }`}
+                      >
+                        Oldest / Low
+                      </button>
+                    </div>
+                  </div>
+                </PopoverContent>
+              </Popover>
+
+              {/* Generous Search Input */}
+              <div className="relative min-w-[220px] flex-1">
+                <Search
+                  size={14}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+                />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(event) => {
+                    setSearchQuery(event.target.value);
+                    setPage(1);
+                  }}
+                  placeholder="Search by key (e.g. E2E-12), title, or description..."
+                  className="w-full rounded-lg border border-gray-200 py-1.5 pl-8 pr-3 text-xs text-gray-800 outline-none focus:border-[#14532D] focus:ring-2 focus:ring-green-100"
+                />
+              </div>
+
+              {/* Project quick select */}
               <select
-                value={teamIdFilter}
+                value={projectIdFilter}
                 onChange={(event) => {
-                  setTeamIdFilter(event.target.value);
+                  setProjectIdFilter(event.target.value);
+                  setAssigneeFilter("");
                   setPage(1);
                 }}
-                className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 outline-none focus:border-[#14532D]"
+                className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 outline-none focus:border-[#14532D]"
               >
-                <option value="">All Teams</option>
-                {teams.map((team) => (
-                  <option key={team.id} value={team.id}>
-                    {team.name}
+                <option value="">All Projects</option>
+                {projects.map((project) => (
+                  <option key={project.id} value={project.id}>
+                    {project.key} — {project.name}
                   </option>
                 ))}
               </select>
-            </div>
 
-            <div>
-              <label className="mb-1 block text-xs font-medium text-gray-500">
-                Label
-              </label>
-              <select
-                value={labelFilter}
-                onChange={(event) => {
-                  setLabelFilter(event.target.value);
-                  setPage(1);
-                }}
-                className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 outline-none focus:border-[#14532D]"
-              >
-                <option value="">All Labels</option>
-                {labels.map((label) => (
-                  <option key={label.id} value={label.name}>
-                    {label.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-medium text-gray-500">
-                Assignee (select project first)
-              </label>
-              <select
-                disabled={!selectedProjectId || onlyUnassigned || assignedToMe}
-                value={assigneeFilter}
-                onChange={(event) => {
-                  setAssigneeFilter(event.target.value);
-                  setPage(1);
-                }}
-                className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 outline-none focus:border-[#14532D] disabled:bg-gray-50"
-              >
-                <option value="">
-                  {!selectedProjectId
-                    ? "Choose a project first"
-                    : "Any Assignee"}
-                </option>
-                {activeMembers.map((member) => (
-                  <option key={member.user_id} value={member.user_id}>
-                    {member.user_name || `User #${member.user_id}`}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-medium text-gray-500">
-                Due Date From
-              </label>
-              <input
-                type="date"
-                value={dueFromFilter}
-                onChange={(event) => {
-                  setDueFromFilter(event.target.value);
-                  setPage(1);
-                }}
-                className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-700 outline-none focus:border-[#14532D]"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-medium text-gray-500">
-                Due Date To
-              </label>
-              <input
-                type="date"
-                value={dueToFilter}
-                onChange={(event) => {
-                  setDueToFilter(event.target.value);
-                  setPage(1);
-                }}
-                className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-700 outline-none focus:border-[#14532D]"
-              />
+              {activeFilterCount > 0 && (
+                <button
+                  type="button"
+                  onClick={resetAllFilters}
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50"
+                >
+                  <X size={12} />
+                  Clear ({activeFilterCount})
+                </button>
+              )}
             </div>
           </div>
-        )}
-      </div>
 
       {/* Main Ticket List Card */}
       <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
@@ -831,13 +919,13 @@ export default function TicketsPage() {
               <table className="min-w-full divide-y divide-gray-200 text-left">
                 <thead className="bg-gray-50/80 text-[11px] font-semibold uppercase tracking-wider text-gray-500">
                   <tr>
-                    <th className="px-3 py-2.5">Ticket</th>
-                    <th className="px-3 py-2.5">Project</th>
-                    <th className="px-3 py-2.5">Status</th>
-                    <th className="px-3 py-2.5">Priority</th>
-                    <th className="px-3 py-2.5">Assignee</th>
-                    <th className="px-3 py-2.5">Due</th>
-                    <th className="px-3 py-2.5 text-right">Actions</th>
+                    <th className="px-3 py-2">Ticket</th>
+                    <th className="px-3 py-2">Project</th>
+                    <th className="px-3 py-2">Status</th>
+                    <th className="px-3 py-2">Priority</th>
+                    <th className="px-3 py-2">Assignee</th>
+                    <th className="px-3 py-2">Due</th>
+                    <th className="px-3 py-2 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 bg-white text-xs">
@@ -848,12 +936,12 @@ export default function TicketsPage() {
                     return (
                       <tr
                         key={ticket.id}
-                        className={`transition-colors hover:bg-gray-50/70 ${
+                        className={`group transition-colors hover:bg-gray-50/80 ${
                           ticket.is_deleted ? "bg-red-50/30 opacity-75" : ""
                         }`}
                       >
                         {/* Ticket Key + Type + Title (single-line Linear style) */}
-                        <td className="max-w-[360px] px-3 py-2 align-middle">
+                        <td className="max-w-[380px] px-3 py-1.5 align-middle">
                           <div className="flex items-center gap-2">
                             <Link
                               href={`/dashboard/tickets/${ticket.id}`}
@@ -890,16 +978,16 @@ export default function TicketsPage() {
                         </td>
 
                         {/* Project */}
-                        <td className="px-3 py-2 align-middle whitespace-nowrap">
+                        <td className="px-3 py-1.5 align-middle whitespace-nowrap">
                           <span className="font-mono text-[11px] font-semibold text-gray-700">
                             {projectInfo ? projectInfo.key : `#${ticket.project_id}`}
                           </span>
                         </td>
 
                         {/* Status */}
-                        <td className="px-3 py-2 align-middle whitespace-nowrap">
+                        <td className="px-3 py-1.5 align-middle whitespace-nowrap">
                           <span
-                            className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${getStatusBadgeClasses(
+                            className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10.5px] font-medium ${getStatusBadgeClasses(
                               ticket.status,
                             )}`}
                           >
@@ -908,9 +996,9 @@ export default function TicketsPage() {
                         </td>
 
                         {/* Priority */}
-                        <td className="px-3 py-2 align-middle whitespace-nowrap">
+                        <td className="px-3 py-1.5 align-middle whitespace-nowrap">
                           <span
-                            className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${getPriorityBadgeClasses(
+                            className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10.5px] font-medium ${getPriorityBadgeClasses(
                               ticket.priority,
                             )}`}
                           >
@@ -919,7 +1007,7 @@ export default function TicketsPage() {
                         </td>
 
                         {/* Assignee */}
-                        <td className="px-3 py-2 align-middle whitespace-nowrap text-xs text-gray-700">
+                        <td className="px-3 py-1.5 align-middle whitespace-nowrap text-xs text-gray-700">
                           <div className="inline-flex items-center gap-1.5">
                             <User size={12} className="text-gray-400" />
                             <span className="max-w-[130px] truncate font-medium text-gray-800">
@@ -929,7 +1017,7 @@ export default function TicketsPage() {
                         </td>
 
                         {/* Due Date */}
-                        <td className="px-3 py-2 align-middle whitespace-nowrap text-xs">
+                        <td className="px-3 py-1.5 align-middle whitespace-nowrap text-xs">
                           <div
                             className={`inline-flex items-center gap-1 font-medium ${
                               overdue ? "text-red-600" : "text-gray-600"
@@ -945,14 +1033,14 @@ export default function TicketsPage() {
                         </td>
 
                         {/* Row Actions */}
-                        <td className="px-4 py-3.5 align-top text-right whitespace-nowrap">
-                          <div className="inline-flex items-center justify-end gap-1.5">
+                        <td className="px-3 py-1.5 align-middle text-right whitespace-nowrap">
+                          <div className="inline-flex items-center justify-end gap-1 opacity-70 transition-opacity group-hover:opacity-100">
                             <Link
                               href={`/dashboard/tickets/${ticket.id}`}
                               title="View ticket details"
-                              className="rounded-lg border border-gray-200 p-1.5 text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900"
+                              className="rounded-md p-1 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900"
                             >
-                              <Eye size={15} />
+                              <Eye size={14} />
                             </Link>
 
                             {canEditTicket(ticket) && (
@@ -960,9 +1048,9 @@ export default function TicketsPage() {
                                 type="button"
                                 onClick={() => openEditModal(ticket)}
                                 title="Edit ticket"
-                                className="rounded-lg border border-gray-200 p-1.5 text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900"
+                                className="rounded-md p-1 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900"
                               >
-                                <Pencil size={15} />
+                                <Pencil size={14} />
                               </button>
                             )}
 
@@ -971,9 +1059,9 @@ export default function TicketsPage() {
                                 type="button"
                                 onClick={() => setDeleteTarget(ticket)}
                                 title="Archive (soft delete) ticket"
-                                className="rounded-lg border border-red-200 p-1.5 text-red-600 transition-colors hover:bg-red-50"
+                                className="rounded-md p-1 text-red-500 transition-colors hover:bg-red-50 hover:text-red-700"
                               >
-                                <Trash2 size={15} />
+                                <Trash2 size={14} />
                               </button>
                             )}
 
@@ -983,9 +1071,9 @@ export default function TicketsPage() {
                                 disabled={restoreTicket.isPending}
                                 onClick={() => handleRestoreTicket(ticket)}
                                 title="Restore ticket"
-                                className="rounded-lg border border-green-200 p-1.5 text-green-700 transition-colors hover:bg-green-50 disabled:opacity-50"
+                                className="rounded-md p-1 text-green-700 transition-colors hover:bg-green-50 disabled:opacity-50"
                               >
-                                <RotateCcw size={15} />
+                                <RotateCcw size={14} />
                               </button>
                             )}
                           </div>
