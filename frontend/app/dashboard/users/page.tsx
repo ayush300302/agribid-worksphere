@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "@/components/auth/auth-provider";
+import { PasswordInput } from "@/components/ui/password-input";
 
 import {
   useUsers,
@@ -586,11 +587,10 @@ export default function UsersPage() {
                 <label className="mb-2 block text-sm font-medium text-gray-700">
                   Temporary Password
                 </label>
-                <input
+                <PasswordInput
                   required
                   minLength={8}
                   maxLength={128}
-                  type="password"
                   value={form.password}
                   onChange={(event) => setForm({ ...form, password: event.target.value })}
                   placeholder="Minimum 8 characters"

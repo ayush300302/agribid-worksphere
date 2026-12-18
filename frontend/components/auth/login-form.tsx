@@ -9,6 +9,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import type { AxiosError } from "axios";
 
+import { PasswordInput } from "@/components/ui/password-input";
 import { authApi } from "@/lib/api/auth";
 
 const loginSchema = z.object({
@@ -117,9 +118,8 @@ export function LoginForm() {
               Password
             </label>
 
-            <input
+            <PasswordInput
               id="password"
-              type="password"
               autoComplete="current-password"
               placeholder="Enter your password"
               disabled={loginMutation.isPending}

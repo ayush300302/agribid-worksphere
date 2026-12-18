@@ -7,6 +7,7 @@ import { KeyRound, Leaf, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { extractApiErrorMessage } from "@/components/tickets/ticket-badges";
+import { PasswordInput } from "@/components/ui/password-input";
 import { apiClient } from "@/lib/api/client";
 
 function ResetPasswordForm() {
@@ -85,8 +86,7 @@ function ResetPasswordForm() {
           <label className="mb-1.5 block text-xs font-medium text-gray-700">
             New Password
           </label>
-          <input
-            type="password"
+          <PasswordInput
             required
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
@@ -99,8 +99,7 @@ function ResetPasswordForm() {
           <label className="mb-1.5 block text-xs font-medium text-gray-700">
             Confirm New Password
           </label>
-          <input
-            type="password"
+          <PasswordInput
             required
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}

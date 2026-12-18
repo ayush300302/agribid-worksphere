@@ -16,6 +16,7 @@ import { toast } from "sonner";
 
 import { useCurrentUser } from "@/components/hooks/use-current-user";
 import { extractApiErrorMessage } from "@/components/tickets/ticket-badges";
+import { PasswordInput } from "@/components/ui/password-input";
 import { apiClient } from "@/lib/api/client";
 
 export default function SettingsPage() {
@@ -198,8 +199,7 @@ export default function SettingsPage() {
             <label className="mb-1 block text-xs font-medium text-gray-600">
               Current Password
             </label>
-            <input
-              type="password"
+            <PasswordInput
               required
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
@@ -211,8 +211,7 @@ export default function SettingsPage() {
             <label className="mb-1 block text-xs font-medium text-gray-600">
               New Password
             </label>
-            <input
-              type="password"
+            <PasswordInput
               required
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
@@ -224,8 +223,7 @@ export default function SettingsPage() {
             <label className="mb-1 block text-xs font-medium text-gray-600">
               Confirm New Password
             </label>
-            <input
-              type="password"
+            <PasswordInput
               required
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
