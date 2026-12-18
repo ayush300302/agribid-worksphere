@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { isAxiosError } from "axios";
 import {
-  Users,
   UserRound,
   UsersRound,
   ChevronDown,
@@ -22,6 +21,10 @@ import {
   KeyRound,
   Trash2,
   Check,
+  Box,
+  Search,
+  SlidersHorizontal,
+  Columns3,
 } from "lucide-react";
 
 import {
@@ -32,10 +35,7 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import {
-  RichTextEditor,
-  stripHtmlToPlainText,
-} from "@/components/ui/rich-text-editor";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 
 import {
   Popover,
@@ -102,6 +102,11 @@ export default function TeamsPage() {
   const [permissionLevel, setPermissionLevel] = useState<"view" | "manage">(
     "view",
   );
+  const [teamSearch, setTeamSearch] = useState("");
+  const [onlyJoined, setOnlyJoined] = useState(false);
+  const [showIdentifierCol, setShowIdentifierCol] = useState(true);
+  const [showProjectsCol, setShowProjectsCol] = useState(true);
+  const [showSubMeta, setShowSubMeta] = useState(false);
 
   const { data: currentUser } = useCurrentUser();
   const isAdmin = currentUser?.role === "Admin";
@@ -624,157 +629,396 @@ export default function TeamsPage() {
   // MAIN PAGE
   // --------------------------------------------------
 
+  const filteredTeams = teams.filter((team) => {
+    if (onlyJoined && !team.is_member) return false;
+    if (teamSearch.trim()) {
+      const q = teamSearch.trim().toLowerCase();
+      return (
+        team.name.toLowerCase().includes(q) ||
+        (team.team_lead_name ?? "").toLowerCase().includes(q) ||
+        (team.project_manager_name ?? "").toLowerCase().includes(q)
+      );
+    }
+    return true;
+  });
+
+  function getTeamIdentifier(team: Team): string {
+    const words = team.name.trim().split(/\s+/).filter(Boolean);
+    if (words.length === 1) {
+      return words[0].slice(0, 10).toUpperCase();
+    }
+    if (words[0].length <= 4) {
+      return words[0].toUpperCase();
+    }
+    const initials = words.map((w) => w[0]).join("").toUpperCase();
+    return initials.length >= 2 ? initials.slice(0, 6) : `TM-${team.id}`;
+  }
+
+  function getMemberTone(userId: number): string {
+    const tones = [
+      "bg-lime-400 text-lime-950",
+      "bg-emerald-400 text-emerald-950",
+      "bg-sky-400 text-sky-950",
+      "bg-violet-400 text-violet-950",
+      "bg-rose-400 text-rose-950",
+      "bg-amber-400 text-amber-950",
+    ];
+    return tones[Math.abs(userId) % tones.length];
+  }
+
+  function getTeamIconTone(teamId: number): string {
+    const tones = [
+      "bg-rose-50 text-rose-600 border-rose-200/70",
+      "bg-sky-50 text-sky-600 border-sky-200/70",
+      "bg-amber-50 text-amber-600 border-amber-200/70",
+      "bg-emerald-50 text-emerald-600 border-emerald-200/70",
+      "bg-violet-50 text-violet-600 border-violet-200/70",
+      "bg-indigo-50 text-indigo-600 border-indigo-200/70",
+    ];
+    return tones[Math.abs(teamId) % tones.length];
+  }
+
   return (
-    <div className="mx-auto max-w-7xl space-y-7">
-      {/* Page heading */}
-      <section className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <p className="text-sm font-medium text-[#14532D]">
-            Workspace / Team Management
-          </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-gray-900">
-            Teams
-          </h1>
-          <p className="mt-2 text-sm text-gray-500">
-            View teams and their members across your workspace.
-          </p>
+    <div className="mx-auto max-w-7xl space-y-4">
+      {/* Square / Linear Directory Header */}
+      <section className="rounded-xl border border-gray-200 bg-white shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 px-5 py-3.5">
+          <div className="flex items-center gap-2.5">
+            <UsersRound className="h-4 w-4 text-gray-500" />
+            <h1 className="text-base font-semibold tracking-tight text-gray-900">
+              Teams
+            </h1>
+            <span className="rounded-md border border-gray-200 bg-gray-50 px-2 py-0.5 text-xs font-semibold text-gray-600">
+              {filteredTeams.length}
+            </span>
+          </div>
+
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => {
+                resetCreateTeamForm();
+                setIsCreateDialogOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-800 shadow-2xs transition hover:border-[#14532D]/40 hover:bg-green-50 hover:text-[#14532D]"
+            >
+              <Plus size={14} />
+              Add team
+            </button>
+          )}
         </div>
 
-        {isAdmin && (
-          <button
-            type="button"
-            onClick={() => {
-              resetCreateTeamForm();
-              setIsCreateDialogOpen(true);
-            }}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#14532D] px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-[#166534]"
-          >
-            <Plus size={17} />
-            Create Team
-          </button>
+        {/* Sub-toolbar: Filter & Display */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 px-5 py-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <Popover>
+              <PopoverTrigger
+                type="button"
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                  onlyJoined || teamSearch.trim()
+                    ? "border-[#14532D]/40 bg-green-50 text-[#14532D]"
+                    : "border-gray-200 bg-white text-gray-600 hover:bg-gray-50"
+                }`}
+              >
+                <SlidersHorizontal size={12} />
+                Filter
+              </PopoverTrigger>
+              <PopoverContent
+                align="start"
+                className="w-64 border border-gray-200 bg-white p-3 shadow-lg"
+              >
+                <div className="space-y-3">
+                  <div>
+                    <label className="text-[11px] font-semibold text-gray-500">
+                      Search teams
+                    </label>
+                    <div className="relative mt-1">
+                      <Search
+                        size={12}
+                        className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400"
+                      />
+                      <input
+                        type="text"
+                        value={teamSearch}
+                        onChange={(e) => setTeamSearch(e.target.value)}
+                        placeholder="Team, PM, or lead..."
+                        className="w-full rounded-md border border-gray-200 py-1.5 pl-7 pr-2 text-xs outline-none focus:border-[#14532D]"
+                      />
+                    </div>
+                  </div>
+                  <label className="flex cursor-pointer items-center justify-between rounded-md px-1 py-1 text-xs text-gray-700 hover:bg-gray-50">
+                    <span>Only teams I joined</span>
+                    <input
+                      type="checkbox"
+                      checked={onlyJoined}
+                      onChange={(e) => setOnlyJoined(e.target.checked)}
+                      className="rounded border-gray-300 text-[#14532D]"
+                    />
+                  </label>
+                  {(onlyJoined || teamSearch) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOnlyJoined(false);
+                        setTeamSearch("");
+                      }}
+                      className="w-full rounded-md border border-gray-200 py-1 text-xs font-medium text-gray-600 hover:bg-gray-50"
+                    >
+                      Clear filters
+                    </button>
+                  )}
+                </div>
+              </PopoverContent>
+            </Popover>
+
+            {teamSearch && (
+              <span className="inline-flex items-center gap-1 rounded-md bg-gray-100 px-2 py-0.5 text-[11px] text-gray-600">
+                “{teamSearch}”
+                <button
+                  type="button"
+                  onClick={() => setTeamSearch("")}
+                  aria-label="Clear team search"
+                >
+                  <X size={11} />
+                </button>
+              </span>
+            )}
+          </div>
+
+          <Popover>
+            <PopoverTrigger
+              type="button"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-600 hover:bg-gray-50"
+            >
+              <Columns3 size={12} />
+              Display
+            </PopoverTrigger>
+            <PopoverContent
+              align="end"
+              className="w-52 border border-gray-200 bg-white p-2.5 shadow-lg"
+            >
+              <p className="mb-2 text-[11px] font-semibold text-gray-500">
+                Visible columns &amp; details
+              </p>
+              <div className="space-y-1.5 text-xs text-gray-700">
+                <label className="flex cursor-pointer items-center justify-between rounded px-1 py-1 hover:bg-gray-50">
+                  <span>Identifier</span>
+                  <input
+                    type="checkbox"
+                    checked={showIdentifierCol}
+                    onChange={(e) => setShowIdentifierCol(e.target.checked)}
+                  />
+                </label>
+                <label className="flex cursor-pointer items-center justify-between rounded px-1 py-1 hover:bg-gray-50">
+                  <span>Projects count</span>
+                  <input
+                    type="checkbox"
+                    checked={showProjectsCol}
+                    onChange={(e) => setShowProjectsCol(e.target.checked)}
+                  />
+                </label>
+                <label className="flex cursor-pointer items-center justify-between rounded px-1 py-1 hover:bg-gray-50">
+                  <span>Show PM / Lead subtitle</span>
+                  <input
+                    type="checkbox"
+                    checked={showSubMeta}
+                    onChange={(e) => setShowSubMeta(e.target.checked)}
+                  />
+                </label>
+              </div>
+            </PopoverContent>
+          </Popover>
+        </div>
+
+        {/* Column Headers */}
+        {filteredTeams.length > 0 && (
+          <div className="hidden grid-cols-12 items-center gap-3 border-b border-gray-100 bg-gray-50/50 px-5 py-2 text-[11px] font-medium text-gray-500 md:grid">
+            <div className="col-span-4">Name</div>
+            <div className="col-span-2">Membership</div>
+            {showIdentifierCol && <div className="col-span-2">Identifier</div>}
+            <div className={showProjectsCol ? "col-span-2" : "col-span-4"}>
+              Members
+            </div>
+            {showProjectsCol && <div className="col-span-2">Projects</div>}
+          </div>
         )}
-      </section>
 
-      {/* Summary */}
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <p className="text-sm font-medium text-gray-500">Total Teams</p>
-            <div className="rounded-lg bg-green-50 p-2">
-              <UsersRound className="h-5 w-5 text-green-700" />
-            </div>
-          </div>
-          <h2 className="mt-4 text-3xl font-bold text-gray-900">
-            {teams.length.toString().padStart(2, "0")}
-          </h2>
-          <p className="mt-1 text-xs text-gray-500">
-            Teams available to your account
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <p className="text-sm font-medium text-gray-500">Team Directory</p>
-            <div className="rounded-lg bg-blue-50 p-2">
-              <Users className="h-5 w-5 text-blue-700" />
-            </div>
-          </div>
-          <h2 className="mt-4 text-3xl font-bold text-gray-900">
-            {selectedTeamId ? "01" : "—"}
-          </h2>
-          <p className="mt-1 text-xs text-gray-500">
-            {selectedTeamId ? "Team selected" : "Select a team to view details"}
-          </p>
-        </div>
-      </section>
-
-      {/* Team directory */}
-      <section className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 px-6 py-5">
-          <div>
-            <h2 className="text-base font-semibold text-gray-900">
-              Team Directory
-            </h2>
-            <p className="mt-1 text-xs text-gray-500">
-              Teams and their membership information
-            </p>
-          </div>
-
-          <span className="rounded-full bg-green-50 px-3 py-1 text-xs font-medium text-green-800">
-            {teams.length} teams
-          </span>
-        </div>
-
-        {teams.length === 0 ? (
+        {filteredTeams.length === 0 ? (
           <div className="px-6 py-16 text-center">
             <UsersRound className="mx-auto h-10 w-10 text-gray-300" />
             <h3 className="mt-3 text-sm font-semibold text-gray-900">
               No teams found
             </h3>
             <p className="mt-1 text-sm text-gray-500">
-              There are no teams available to display.
+              There are no teams matching your current filters.
             </p>
           </div>
         ) : (
           <div className="divide-y divide-gray-100">
-            {teams.map((team) => {
+            {filteredTeams.map((team) => {
               const isSelected = selectedTeamId === team.id;
+              const previewMembers = team.members_preview ?? [];
+              const visibleAvatars = previewMembers.slice(0, 3);
+              const extraCount = Math.max(0, previewMembers.length - 3);
+              const identifier = getTeamIdentifier(team);
 
               return (
                 <div key={team.id}>
-                  <div className="flex flex-wrap items-center gap-2 px-6 py-4 transition-colors hover:bg-gray-50">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setSelectedTeamId(isSelected ? null : team.id)
+                  <div
+                    onClick={() =>
+                      setSelectedTeamId(isSelected ? null : team.id)
+                    }
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setSelectedTeamId(isSelected ? null : team.id);
                       }
-                      aria-expanded={isSelected}
-                      className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-4 py-1 text-left"
-                    >
-                      <div className="flex min-w-0 items-center gap-3">
-                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-green-50">
-                          <UsersRound className="h-5 w-5 text-[#14532D]" />
-                        </div>
-
-                        <div className="min-w-0">
-                          <h3 className="text-sm font-semibold text-gray-900">
+                    }}
+                    aria-expanded={isSelected}
+                    className={`grid cursor-pointer grid-cols-1 items-center gap-3 px-5 py-2.5 transition-colors hover:bg-gray-50/90 md:grid-cols-12 ${
+                      isSelected ? "bg-green-50/40" : ""
+                    }`}
+                  >
+                    {/* Name */}
+                    <div className="col-span-4 flex min-w-0 items-center gap-2.5">
+                      <div
+                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border ${getTeamIconTone(
+                          team.id,
+                        )}`}
+                      >
+                        <UsersRound size={13} />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="truncate text-[13px] font-medium text-gray-900">
                             {team.name}
-                          </h3>
-                          <p className="mt-1 truncate text-xs text-gray-500">
-                            {stripHtmlToPlainText(team.description) ||
-                              "No description available"}
-                          </p>
-                          <p className="mt-1 text-xs text-gray-500">
-                            Designated PM:{" "}
+                          </span>
+                          {isSelected ? (
+                            <ChevronUp
+                              size={13}
+                              className="shrink-0 text-gray-400"
+                            />
+                          ) : (
+                            <ChevronDown
+                              size={13}
+                              className="shrink-0 text-gray-300"
+                            />
+                          )}
+                        </div>
+                        {showSubMeta && (
+                          <p className="truncate text-[11px] text-gray-500">
+                            PM:{" "}
                             {team.project_manager_name ||
                               availableUsers.find(
-                                (user) => user.id === team.project_manager_id,
+                                (u) => u.id === team.project_manager_id,
                               )?.full_name ||
-                              (team.project_manager_id
-                                ? `Project Manager #${team.project_manager_id}`
-                                : "Not assigned")}
+                              "Unassigned"}
                             {team.team_lead_name
                               ? ` · Lead: ${team.team_lead_name}`
                               : ""}
                           </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-4">
-                        <div className="hidden text-right sm:block">
-                          <p className="text-xs text-gray-400">Team ID</p>
-                          <p className="text-sm font-medium text-gray-700">
-                            #{team.id}
-                          </p>
-                        </div>
-
-                        {isSelected ? (
-                          <ChevronUp size={18} className="text-gray-400" />
-                        ) : (
-                          <ChevronDown size={18} className="text-gray-400" />
                         )}
                       </div>
-                    </button>
+                    </div>
+
+                    {/* Membership */}
+                    <div className="col-span-2 flex items-center">
+                      {team.is_member ? (
+                        <span className="inline-flex items-center gap-1 rounded-md border border-blue-200/80 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700">
+                          <Check size={11} />
+                          Joined
+                        </span>
+                      ) : (
+                        <span className="text-[11px] text-gray-400">—</span>
+                      )}
+                    </div>
+
+                    {/* Identifier */}
+                    {showIdentifierCol && (
+                      <div className="col-span-2">
+                        <span className="font-mono text-[11.5px] font-medium uppercase tracking-wide text-gray-500">
+                          {identifier}
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Members overlapping avatars + dark hover tooltip */}
+                    <div
+                      className={`${
+                        showProjectsCol ? "col-span-2" : "col-span-4"
+                      } relative flex items-center`}
+                    >
+                      {previewMembers.length === 0 ? (
+                        <span className="text-[11px] text-gray-400">
+                          No members
+                        </span>
+                      ) : (
+                        <div className="group relative inline-flex items-center">
+                          <div className="flex items-center -space-x-1.5">
+                            {visibleAvatars.map((m) => (
+                              <span
+                                key={m.user_id}
+                                className={`flex h-5 w-5 items-center justify-center rounded-full border border-white text-[9px] font-bold shadow-2xs ${getMemberTone(
+                                  m.user_id,
+                                )}`}
+                              >
+                                {m.full_name
+                                  .split(" ")
+                                  .filter(Boolean)
+                                  .map((p) => p[0])
+                                  .slice(0, 2)
+                                  .join("")
+                                  .toUpperCase()}
+                              </span>
+                            ))}
+                            {extraCount > 0 && (
+                              <span className="ml-2 text-[11px] font-semibold text-gray-500">
+                                +{extraCount}
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Dark Hover Tooltip matching Square / Linear Teams UI */}
+                          <div className="pointer-events-none absolute bottom-full left-0 z-30 mb-2 hidden w-max max-w-xs rounded-lg bg-neutral-950 px-3 py-2 text-left text-[11px] text-white shadow-xl group-hover:block">
+                            <div className="space-y-1">
+                              {previewMembers.slice(0, 8).map((m) => (
+                                <div
+                                  key={m.user_id}
+                                  className="flex items-center gap-2 whitespace-nowrap"
+                                >
+                                  <span
+                                    className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${getMemberTone(
+                                      m.user_id,
+                                    )}`}
+                                  />
+                                  <span className="font-semibold text-white">
+                                    {m.full_name}
+                                  </span>
+                                  <span className="text-neutral-400">
+                                    - {m.email} ({m.role})
+                                  </span>
+                                </div>
+                              ))}
+                              {previewMembers.length > 8 && (
+                                <p className="pt-0.5 text-[10px] text-neutral-400">
+                                  +{previewMembers.length - 8} more member(s)
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Projects count */}
+                    {showProjectsCol && (
+                      <div className="col-span-2 flex items-center gap-1.5 text-xs font-medium text-gray-600">
+                        <Box size={13} className="text-gray-400" />
+                        <span>{team.project_count ?? 0}</span>
+                      </div>
+                    )}
                   </div>
 
                   {isSelected && (

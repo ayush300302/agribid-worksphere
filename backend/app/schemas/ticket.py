@@ -135,6 +135,8 @@ class TicketResponse(BaseModel):
     due_date: date | None
     estimated_effort: float | None
     labels: list[LabelResponse] = Field(default_factory=list)
+    comments_count: int = 0
+    attachments_count: int = 0
 
     completed_at: datetime | None
     completed_by_id: int | None

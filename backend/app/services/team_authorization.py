@@ -135,13 +135,19 @@ def get_accessible_teams(
 
     role_name = current_user.role.name
 
+    team_load_options = (
+        selectinload(Team.project_manager),
+        selectinload(Team.team_lead),
+        selectinload(Team.projects),
+        selectinload(Team.members)
+        .selectinload(TeamMember.user)
+        .selectinload(User.role),
+    )
+
     if role_name == "Admin":
         statement = (
             select(Team)
-            .options(
-                selectinload(Team.project_manager),
-                selectinload(Team.team_lead),
-            )
+            .options(*team_load_options)
             .where(Team.is_archived.is_(False))
             .order_by(Team.created_at.desc())
         )
@@ -149,10 +155,7 @@ def get_accessible_teams(
     elif role_name == "Project Manager":
         statement = (
             select(Team)
-            .options(
-                selectinload(Team.project_manager),
-                selectinload(Team.team_lead),
-            )
+            .options(*team_load_options)
             .outerjoin(
                 TeamPermission,
                 TeamPermission.team_id == Team.id,
@@ -170,10 +173,7 @@ def get_accessible_teams(
     elif role_name in {"Developer", "Tester"}:
         statement = (
             select(Team)
-            .options(
-                selectinload(Team.project_manager),
-                selectinload(Team.team_lead),
-            )
+            .options(*team_load_options)
             .join(
                 TeamMember,
                 TeamMember.team_id == Team.id,
@@ -192,4 +192,40 @@ def get_accessible_teams(
             detail="You do not have permission to access teams",
         )
 
-    return list(db.scalars(statement).unique().all())
+    teams = list(db.scalars(statement).unique().all())
+    for team in teams:
+        active_members = [
+            member
+            for member in (team.members or [])
+            if member.left_at is None and member.user is not None
+        ]
+        active_members.sort(
+            key=lambda member: (
+                0 if team.team_lead_id == member.user_id else 1,
+                member.user.full_name.lower(),
+            )
+        )
+        team.is_member = any(
+            member.user_id == current_user.id for member in active_members
+        )
+        team.project_count = sum(
+            1
+            for project in (team.projects or [])
+            if project.status != "Archived"
+        )
+        team.members_preview = [
+            {
+                "user_id": member.user_id,
+                "full_name": member.user.full_name,
+                "email": member.user.email,
+                "role": (
+                    "Team Lead"
+                    if team.team_lead_id == member.user_id
+                    else (member.user.role.name if member.user.role else "Member")
+                ),
+                "is_team_lead": team.team_lead_id == member.user_id,
+            }
+            for member in active_members
+        ]
+
+    return teams
