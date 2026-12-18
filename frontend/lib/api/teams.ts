@@ -1,5 +1,13 @@
 import { apiClient } from "./client";
 
+export interface TeamMemberSummary {
+  user_id: number;
+  full_name: string;
+  email: string;
+  role: string;
+  is_team_lead: boolean;
+}
+
 export interface Team {
   id: number;
   name: string;
@@ -9,6 +17,9 @@ export interface Team {
   project_manager_id: number | null;
   project_manager_name?: string | null;
   is_archived?: boolean;
+  is_member?: boolean;
+  project_count?: number;
+  members_preview?: TeamMemberSummary[];
   created_at: string;
 }
 

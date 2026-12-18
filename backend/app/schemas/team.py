@@ -11,6 +11,15 @@ class TeamCreate(BaseModel):
     project_manager_id: int = Field(gt=0)
 
 
+# Lightweight active member preview for Team directory rows
+class TeamMemberSummary(BaseModel):
+    user_id: int
+    full_name: str
+    email: str
+    role: str
+    is_team_lead: bool = False
+
+
 # Team Response
 class TeamResponse(BaseModel):
     id: int
@@ -21,6 +30,9 @@ class TeamResponse(BaseModel):
     project_manager_id: int | None
     project_manager_name: str | None = None
     is_archived: bool = False
+    is_member: bool = False
+    project_count: int = 0
+    members_preview: list[TeamMemberSummary] = Field(default_factory=list)
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)

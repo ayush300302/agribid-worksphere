@@ -57,6 +57,8 @@ export interface Ticket {
   due_date: string | null;
   estimated_effort: number | null;
   labels: TicketLabel[];
+  comments_count?: number;
+  attachments_count?: number;
   completed_at: string | null;
   completed_by_id: number | null;
   completed_by_name: string | null;

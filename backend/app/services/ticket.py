@@ -12,6 +12,8 @@ from app.models.sprint import Sprint
 from app.models.ticket import Ticket
 from app.models.ticket_activity import TicketActivity
 from app.models.ticket_assignment_history import TicketAssignmentHistory
+from app.models.ticket_attachment import TicketAttachment
+from app.models.ticket_comment import TicketComment
 from app.models.ticket_status_history import TicketStatusHistory
 from app.models.user import User
 from app.schemas.ticket import TicketCreate, TicketUpdate
@@ -880,6 +882,29 @@ def get_tickets(
         .offset((page - 1) * page_size)
         .limit(page_size)
     ).unique().all()
+
+    if tickets:
+        ticket_ids = [ticket.id for ticket in tickets]
+        comment_counts = dict(
+            db.execute(
+                select(TicketComment.ticket_id, func.count(TicketComment.id))
+                .where(TicketComment.ticket_id.in_(ticket_ids))
+                .group_by(TicketComment.ticket_id)
+            ).all()
+        )
+        attachment_counts = dict(
+            db.execute(
+                select(TicketAttachment.ticket_id, func.count(TicketAttachment.id))
+                .where(
+                    TicketAttachment.ticket_id.in_(ticket_ids),
+                    TicketAttachment.is_deleted.is_(False),
+                )
+                .group_by(TicketAttachment.ticket_id)
+            ).all()
+        )
+        for ticket in tickets:
+            ticket.comments_count = int(comment_counts.get(ticket.id, 0))
+            ticket.attachments_count = int(attachment_counts.get(ticket.id, 0))
 
     total_pages = (total + page_size - 1) // page_size
 

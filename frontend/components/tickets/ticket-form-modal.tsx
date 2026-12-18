@@ -114,6 +114,7 @@ interface TicketFormModalProps {
   onClose: () => void;
   editingTicket?: Ticket | null;
   defaultProjectId?: number;
+  defaultStatus?: TicketStatus;
   onSuccessMessage?: (message: string) => void;
 }
 
@@ -122,6 +123,7 @@ export function TicketFormModal({
   onClose,
   editingTicket = null,
   defaultProjectId,
+  defaultStatus = "Backlog",
   onSuccessMessage,
 }: TicketFormModalProps) {
   const isEditing = Boolean(editingTicket);
@@ -176,7 +178,7 @@ export function TicketFormModal({
       title: editingTicket?.title ?? "",
       description: editingTicket?.description ?? "",
       ticket_type: editingTicket?.ticket_type ?? (isTester ? "Bug" : "Task"),
-      status: editingTicket?.status ?? "Backlog",
+      status: editingTicket?.status ?? defaultStatus,
       priority: editingTicket?.priority ?? "Medium",
       assignee_id: editingTicket?.assignee_id
         ? String(editingTicket.assignee_id)
@@ -330,7 +332,7 @@ export function TicketFormModal({
           title: "",
           description: "",
           ticket_type: isTester ? "Bug" : values.ticket_type,
-          status: "Backlog",
+          status: defaultStatus,
           priority: "Medium",
           assignee_id: "",
           tester_id: "",
