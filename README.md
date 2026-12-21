@@ -29,6 +29,7 @@
 | **Backend** | Python `3.12+`, FastAPI `0.165.0`, SQLAlchemy `2.1.9`, Alembic `1.20.1`, Pydantic `2.14.4`, Uvicorn `0.54.0` |
 | **Auth & Security** | `HttpOnly` JWT Access/Refresh Cookies (`PyJWT`), Argon2 password hashing (`pwdlib`), `HMAC-SHA256` GitHub webhooks |
 | **Database** | PostgreSQL `17` (`psycopg` `3.3.9`), managed via Docker Compose (`localhost:5433`) |
+| **Testing** | Playwright (`@playwright/test 1.66.1`) browser E2E suite (`11` specs), TypeScript + ESLint |
 | **Integrations** | Google Calendar API (OAuth 2.0 via `httpx`), GitHub Webhooks (`push` / `pull_request`), optional SMTP (`STARTTLS`) |
 
 ---
@@ -264,6 +265,8 @@ Agribid_worksphere/
     │   ├── auth/, calendar/, hooks/, layout/, tickets/, ui/
     │   ├── providers.tsx            # ThemeProvider + QueryClientProvider + Sonner Toaster
     │   └── theme-provider.tsx
+    ├── e2e/                         # Playwright E2E tests (auth, RBAC, tickets/Kanban, sprints, smoke)
+    ├── playwright.config.ts         # Playwright Chromium runner + Next.js webServer config
     └── lib/api/                     # Typed Axios domain clients
 ```
 
@@ -410,4 +413,7 @@ Run from `frontend\`:
 ```bat
 pnpm exec tsc --noEmit
 pnpm lint
+pnpm test:e2e
 ```
+
+*(Ensure Docker PostgreSQL and FastAPI on `:8000` are running before executing `pnpm test:e2e`; Playwright auto-starts Next.js on `:3000` if needed and runs all `11` Chromium end-to-end tests across auth, password toggle, RBAC, Teams directory, Tickets List/Kanban workflow, Sprint lifecycle, and workspace module smoke checks.)*
