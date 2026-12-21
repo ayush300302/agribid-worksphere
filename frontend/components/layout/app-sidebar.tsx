@@ -197,8 +197,8 @@ export function AppSidebar({
         {/* Grouped Workspace Navigation */}
         <nav
           aria-label="Sidebar Navigation"
-          className={`flex-1 overflow-y-auto py-4 ${
-            isCollapsed ? "space-y-2.5 px-2.5" : "space-y-4 px-3.5"
+          className={`sidebar-scroll flex-1 overflow-y-auto py-3 ${
+            isCollapsed ? "space-y-2 px-2.5" : "space-y-3 px-3.5"
           }`}
         >
           {NAV_GROUPS.map((group, groupIndex) => {
@@ -264,8 +264,8 @@ export function AppSidebar({
                         onBlur={hideTooltip}
                         className={`relative flex items-center rounded-lg text-sm font-medium transition-colors ${
                           isCollapsed
-                            ? "mx-auto h-10 w-10 justify-center p-0"
-                            : "gap-2.5 px-2.5 py-2"
+                            ? "mx-auto h-9 w-9 justify-center p-0"
+                            : "gap-2.5 px-2.5 py-1.5"
                         } ${
                           isActive
                             ? "bg-[#14532D] text-white shadow-sm"
