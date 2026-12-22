@@ -234,11 +234,16 @@ flowchart TD
 
 ```text
 Agribid_worksphere/
+├── .github/workflows/ci.yml         # CI pipeline (backend OpenAPI + frontend typecheck/lint/build)
+├── CONTRIBUTING.md                  # Branching strategy, commit convention & PR checklist
 ├── docker-compose.yml               # PostgreSQL 17 container (host port 5433)
 ├── docs/
-│   ├── architecture.md              # Initial architecture baseline
-│   └── er-diagram.md                # Initial ER diagram notes
+│   ├── architecture.md              # Architecture overview
+│   ├── deployment.md                # Production deployment & reverse-proxy SSE guide
+│   ├── er-diagram.md                # Full 24-table Mermaid ER diagram
+│   └── testing-report.md            # Backend, static & Playwright E2E test report
 ├── backend/
+│   ├── .env.example                 # Backend environment template
 │   ├── alembic/versions/            # Versioned migrations (head: 188c26e1ea33)
 │   ├── app/
 │   │   ├── main.py                  # FastAPI entrypoint, CORS, /api/v1 & /health

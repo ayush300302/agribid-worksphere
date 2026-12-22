@@ -1,0 +1,52 @@
+name: AgriBid WorkSphere CI
+
+on:
+  push:
+    branches: [main, "feature/**", "feat/**", "fix/**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend-check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend dependencies
+        run: pip install -r requirements.txt
+      - name: Verify FastAPI app & OpenAPI schema
+        env:
+          DATABASE_URL: postgresql+psycopg://worksphere_user:worksphere_dev_password@localhost:5433/worksphere_db
+          SECRET_KEY: ci-verification-secret-key
+        run: python -c "from app.main import app; print('OpenAPI paths:', len(app.openapi()['paths']))"
+
+  frontend-check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck
+        run: pnpm exec tsc --noEmit
+      - name: Lint
+        run: pnpm lint
+      - name: Production build
+        env:
+          NEXT_PUBLIC_API_BASE_URL: http://localhost:8000/api/v1
+        run: pnpm build
