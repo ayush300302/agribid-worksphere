@@ -318,6 +318,8 @@ sequenceDiagram
 ```
 
 ### API Route Groups (`74` OpenAPI Paths under `/api/v1`)
+> Full endpoint & schema contract: [`docs/api-contract.md`](./docs/api-contract.md) | Machine-readable spec: [`docs/openapi.json`](./docs/openapi.json)
+
 - `/auth/*` — Login, cookie refresh, logout, `PATCH /me` profile update, password change, forgot/reset password
 - `/users/*` — Admin user listing, creation, edits, status & role updates
 - `/teams/*` — Team CRUD, member assignment, Team Lead toggles, permissions
