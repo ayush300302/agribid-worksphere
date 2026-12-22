@@ -171,8 +171,8 @@ erDiagram
     }
 
     TICKET_LABELS {
-        int ticket_id PK_FK
-        int label_id PK_FK
+        int ticket_id FK
+        int label_id FK
     }
 
     TICKET_COMMENTS {
@@ -246,7 +246,7 @@ erDiagram
 
     NOTIFICATION_PREFERENCES {
         int id PK
-        int user_id UK_FK
+        int user_id FK
         boolean notify_assignments
         boolean notify_status_changes
         boolean notify_comments_mentions
@@ -256,7 +256,7 @@ erDiagram
 
     GOOGLE_INTEGRATIONS {
         int id PK
-        int user_id UK_FK
+        int user_id FK
         varchar google_email
         text access_token
         text refresh_token
