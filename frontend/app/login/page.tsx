@@ -1,6 +1,5 @@
-
-import { LoginForm } from "@/components/auth/login-form";
+import { LoginContainer } from "@/containers/login/login-container";
 
 export default function LoginPage() {
-  return <LoginForm />;
+  return <LoginContainer />;
 }

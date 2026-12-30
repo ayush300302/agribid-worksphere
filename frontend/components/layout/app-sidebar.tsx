@@ -8,8 +8,6 @@ import {
   Bell,
   BriefcaseBusiness,
   CalendarDays,
-  ChevronLeft,
-  ChevronRight,
   FolderKanban,
   GitBranch,
   LayoutDashboard,
@@ -99,7 +97,6 @@ export function AppSidebar({
   mobileOpen = false,
   onClose,
   collapsed = false,
-  onToggleCollapse,
 }: AppSidebarProps) {
   const pathname = usePathname();
   const { data: currentUser } = useCurrentUser();
