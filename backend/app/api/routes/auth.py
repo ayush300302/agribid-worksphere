@@ -16,6 +16,7 @@ from app.schemas.auth import (
     ChangePasswordRequest,
     ForgotPasswordRequest,
     ResetPasswordRequest,
+    AcceptInviteRequest,
 )
 
 from app.services.auth import (
@@ -28,6 +29,7 @@ from app.services.auth import (
     request_password_reset,
     reset_password,
 )
+from app.services.user_management import accept_user_invitation
 
 from app.api.dependencies import get_current_user
 
@@ -278,6 +280,18 @@ def confirm_reset_password(
     db: Session = Depends(get_db),
 ):
     return reset_password(
+        db=db,
+        token=data.token,
+        new_password=data.new_password,
+    )
+
+
+@router.post("/accept-invite")
+def confirm_accept_invite(
+    data: AcceptInviteRequest,
+    db: Session = Depends(get_db),
+):
+    return accept_user_invitation(
         db=db,
         token=data.token,
         new_password=data.new_password,

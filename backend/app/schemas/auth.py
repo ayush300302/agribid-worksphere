@@ -1,4 +1,5 @@
 
+from datetime import datetime
 from typing import Literal
 
 from pydantic import (
@@ -39,7 +40,8 @@ class UserCreate(BaseModel):
 
     email: EmailStr
 
-    password: str = Field(
+    password: str | None = Field(
+        default=None,
         min_length=8,
         max_length=128,
     )
@@ -93,6 +95,10 @@ class UserResponse(BaseModel):
     role_id: int
     role: str
     is_active: bool
+    account_status: str = "Active"
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+    last_login_at: datetime | None = None
 
     @field_validator("role", mode="before")
     @classmethod
@@ -105,6 +111,26 @@ class UserResponse(BaseModel):
     model_config = {
         "from_attributes": True,
     }
+
+
+class UserUpdate(BaseModel):
+    full_name: str | None = Field(default=None, min_length=2, max_length=150)
+    email: EmailStr | None = None
+    role: Literal[
+        "Admin",
+        "Project Manager",
+        "Developer",
+        "Tester",
+    ] | None = None
+    account_status: Literal["Active", "Inactive", "Pending"] | None = None
+
+
+class AcceptInviteRequest(BaseModel):
+    token: str = Field(min_length=10)
+    new_password: str = Field(
+        min_length=8,
+        max_length=128,
+    )
 
 
 # ==========================================

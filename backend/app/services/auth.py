@@ -14,6 +14,7 @@ from app.models.user import User
 from app.models.role import Role
 from app.models.refresh_token import RefreshToken
 from app.models.password_reset_token import PasswordResetToken
+from app.models.user_invitation import UserInvitation
 from app.core.config import settings
 
 from app.schemas.auth import (
@@ -133,16 +134,25 @@ def create_user(db: Session, user_data: UserCreate) -> User:
             detail="Selected role was not found",
         )
 
+    is_invite = not user_data.password
+    raw_password = user_data.password or secrets.token_urlsafe(32)
+
     new_user = User(
         full_name=user_data.full_name,
-        email=str(user_data.email),
-        hashed_password=hash_password(user_data.password),
+        email=str(user_data.email).strip().lower(),
+        hashed_password=hash_password(raw_password),
         role_id=selected_role.id,
-        is_active=True,
+        is_active=not is_invite,
+        account_status="Pending" if is_invite else "Active",
     )
 
     try:
         db.add(new_user)
+        db.flush()
+        if is_invite:
+            from app.services.user_management import create_invitation_for_user
+
+            create_invitation_for_user(db, new_user)
         db.commit()
         db.refresh(new_user)
     except SQLAlchemyError:
@@ -178,6 +188,8 @@ def update_user_status(
         )
 
     user.is_active = user_data.is_active
+    user.account_status = "Active" if user_data.is_active else "Inactive"
+    user.updated_at = datetime.now(timezone.utc)
 
     try:
         db.commit()
@@ -259,10 +271,17 @@ def login_user(db: Session, user_data: UserLogin) -> dict:
         )
 
     if not user.is_active:
+        detail = (
+            "Your account invitation has not been accepted yet. Please check your email."
+            if getattr(user, "account_status", None) == "Pending"
+            else "Account is inactive"
+        )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Account is inactive",
+            detail=detail,
         )
+
+    user.last_login_at = datetime.now(timezone.utc)
 
     access_token = create_access_token(
         data={"sub": str(user.id)}
